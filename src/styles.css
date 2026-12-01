@@ -390,7 +390,11 @@ label.inline {
 .piano-roll .note.unsure {
   fill: var(--unsure);
 }
-.piano-roll .note.out-of-key {
+.piano-roll .note.fit-passing {
+  opacity: 0.6;
+}
+.piano-roll .note.out-of-key,
+.piano-roll .note.fit-clash {
   stroke: var(--danger);
   stroke-width: 2;
   stroke-dasharray: 3 2;
@@ -477,4 +481,29 @@ button.danger {
 }
 .theme-toggle {
   white-space: nowrap;
+}
+
+.suggestions {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+}
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.suggestion-chords {
+  font-weight: 600;
+  white-space: pre-wrap;
+  margin-top: 2px;
+}
+.suggestion-actions {
+  display: flex;
+  gap: 6px;
 }
