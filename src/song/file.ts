@@ -3,6 +3,7 @@
  * downloaded as a backup and opened again later, on any computer.
  */
 import { parseSong, SongFormatError, type Song } from './model';
+import { saveFile } from './save';
 
 export const FILE_EXTENSION = '.musicality.json';
 
@@ -35,14 +36,7 @@ export function fileNameFor(song: Song): string {
   return fileBaseFor(song) + FILE_EXTENSION;
 }
 
-/** Starts a browser download of the song file. */
-export function downloadSong(song: Song): void {
-  const blob = new Blob([songToFileText(song)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileNameFor(song);
-  a.click();
-  // Release the temporary link after the browser has started the download.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+/** Saves the song file to the user's computer. */
+export function downloadSong(song: Song): Promise<void> {
+  return saveFile(fileNameFor(song), new Blob([songToFileText(song)], { type: 'application/json' }));
 }

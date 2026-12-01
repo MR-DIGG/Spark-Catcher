@@ -33,6 +33,11 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
   const [history, setHistory] = useState(() => startHistory(initial));
   const song = history.present;
   const setSong = (next: Song) => setHistory((h) => record(h, next));
+  const [fileError, setFileError] = useState<string | null>(null);
+  function saving(p: Promise<void>) {
+    setFileError(null);
+    p.catch((e: unknown) => setFileError(e instanceof Error ? e.message : String(e)));
+  }
   const [activeId, setActiveId] = useState<string | null>(initial.sections[0]?.id ?? null);
   const active = song.sections.find((s) => s.id === activeId) ?? null;
   const [saveState, setSaveState] = useState<SaveState>('saved');
@@ -117,10 +122,15 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         >
           ↷ Redo
         </button>
-        <button onClick={() => downloadSong(song)}>Download song file</button>
-        <button onClick={() => downloadMidi(song, fileBaseFor(song))}>Export MIDI</button>
+        <button onClick={() => saving(downloadSong(song))}>Download song file</button>
+        <button onClick={() => saving(downloadMidi(song, fileBaseFor(song)))}>Export MIDI</button>
         <ThemeToggle />
       </header>
+      {fileError && (
+        <p className="error" role="alert">
+          {fileError}
+        </p>
+      )}
 
       <section className="panel" aria-labelledby="details-heading">
         <h2 id="details-heading">Song details</h2>
