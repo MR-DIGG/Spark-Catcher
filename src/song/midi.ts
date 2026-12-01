@@ -1,12 +1,15 @@
 /**
  * MIDI export: the whole song in its song order, with the melody on one track
- * and the chords on another, so it opens in any music program (DAW).
+ * and the chords on another, so it opens in any music program (DAW). The
+ * backing band (piano, bass, drums, pad) follows on tracks of its own, so
+ * each can be muted or given a different sound there.
  */
 import { Midi } from '@tonejs/midi';
 import { TICKS_PER_BEAT, type Song } from './model';
 import { sectionLength } from './melody';
 import { chordPitches } from '../music/chords';
 import { saveFile } from './save';
+import { arrangeSong } from './arrange';
 
 export function songToMidi(song: Song): Uint8Array {
   const midi = new Midi();
@@ -38,6 +41,25 @@ export function songToMidi(song: Song): Uint8Array {
       }
     }
     offset += sectionLength(section, song.meta);
+  }
+
+  // The backing band. General MIDI sounds: 0 piano, 33 fingered bass, 89 warm pad; drums on channel 10 (9 from 0).
+  const { parts } = arrangeSong(song);
+  const bandTracks = [
+    { part: 'piano', name: 'Band: piano', channel: 2, program: 0 },
+    { part: 'bass', name: 'Band: bass', channel: 3, program: 33 },
+    { part: 'drums', name: 'Band: drums', channel: 9, program: 0 },
+    { part: 'pad', name: 'Band: pad', channel: 4, program: 89 },
+  ] as const;
+  for (const t of bandTracks) {
+    if (parts[t.part].length === 0) continue;
+    const track = midi.addTrack();
+    track.name = t.name;
+    track.channel = t.channel;
+    track.instrument.number = t.program;
+    for (const n of parts[t.part]) {
+      track.addNote({ midi: n.pitch, ticks: n.tick * scale, durationTicks: n.dur * scale, velocity: n.velocity });
+    }
   }
   return midi.toArray();
 }
