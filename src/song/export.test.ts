@@ -98,7 +98,10 @@ describe('songToMusicXml', () => {
     expect(bb.querySelector('root-step')?.textContent).toBe('B');
     expect(bb.querySelector('root-alter')?.textContent).toBe('-1');
     expect(doc.querySelectorAll('measure')[3].querySelector('kind')?.textContent).toBe('dominant');
-    expect([...doc.querySelectorAll('lyric text')].slice(0, 3).map((t) => t.textContent)).toEqual(['Twin-', 'kle', 'twin-']);
+    expect([...doc.querySelectorAll('lyric text')].slice(0, 3).map((t) => t.textContent)).toEqual(['Twin', 'kle', 'twin']);
+    expect([...doc.querySelectorAll('lyric syllabic')].slice(0, 7).map((t) => t.textContent)).toEqual([
+      'begin', 'end', 'begin', 'end', 'begin', 'end', 'single',
+    ]);
     expect(doc.querySelectorAll('measure')[2].querySelector('tie[type="start"]')).not.toBeNull();
     expect(doc.querySelectorAll('measure')[3].querySelector('tie[type="stop"]')).not.toBeNull();
     expect(doc.querySelector('measure:last-child bar-style')?.textContent).toBe('light-heavy');
