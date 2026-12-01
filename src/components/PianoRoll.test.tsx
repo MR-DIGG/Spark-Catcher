@@ -121,3 +121,31 @@ describe('tracePath', () => {
     expect(d).toBe('M0.0 320.0L1.0 312.0M3.0 288.0M4.0 128.0');
   });
 });
+
+describe('PianoRoll with chords', () => {
+  it('marks notes that clash with their chord, and passing notes', () => {
+    render(
+      <PianoRoll
+        notes={[
+          { tick: 0, dur: 480, pitch: 64 },
+          { tick: 480, dur: 240, pitch: 62 },
+          { tick: 960, dur: 960, pitch: 65 },
+        ]}
+        lengthTicks={1920}
+        ticksPerBar={1920}
+        beatTicks={480}
+        grid={120}
+        noteLength={480}
+        musicKey={parseKey('C major')}
+        scaleLock={false}
+        playheadTick={null}
+        onCommit={() => {}}
+        onPreview={() => {}}
+        chords={[{ tick: 0, dur: 1920, symbol: 'C' }]}
+      />,
+    );
+    expect(screen.getByLabelText('Note E4')).toBeTruthy();
+    expect(screen.getByLabelText('Note D4 (passing note over C)').getAttribute('class')).toContain('fit-passing');
+    expect(screen.getByLabelText('Note F4 (clashes with C)').getAttribute('class')).toContain('fit-clash');
+  });
+});
