@@ -379,6 +379,14 @@ label.inline {
 .piano-roll .note.selected {
   fill: var(--note-selected);
 }
+.piano-roll .trace {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  opacity: 0.5;
+  pointer-events: none;
+}
 .piano-roll .note.unsure {
   fill: var(--unsure);
 }

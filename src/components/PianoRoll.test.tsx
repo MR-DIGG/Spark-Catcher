@@ -101,3 +101,23 @@ describe('PianoRoll', () => {
     expect(onCommit).toHaveBeenCalledWith([{ tick: 0, dur: 480, pitch: 95 }]);
   });
 });
+
+describe('tracePath', () => {
+  it('draws the sung pitch as lines that break at silences and big jumps', async () => {
+    const { tracePath } = await import('./PianoRoll');
+    const y = (p: number) => (80 - p) * 16;
+    const d = tracePath(
+      [
+        { tick: 0, pitch: 60 },
+        { tick: 10, pitch: 60.5 },
+        { tick: 20, pitch: null },
+        { tick: 30, pitch: 62 },
+        { tick: 40, pitch: 72 },
+        { tick: 99999, pitch: 72 },
+      ],
+      1000,
+      y,
+    );
+    expect(d).toBe('M0.0 320.0L1.0 312.0M3.0 288.0M4.0 128.0');
+  });
+});

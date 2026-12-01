@@ -25,6 +25,13 @@ export interface HeardNote {
   confidence: number;
 }
 
+/** One point of the sung pitch line drawn behind the piano roll. */
+export interface TracePoint {
+  tick: number;
+  /** Fractional MIDI pitch after tuning correction, or null where nothing was sung. */
+  pitch: number | null;
+}
+
 export interface TranscribeResult {
   notes: Note[];
   /** How far the singer was from standard tuning, in cents (100 cents = 1 semitone). Negative is flat. */
@@ -88,8 +95,8 @@ export function tuningOffset(pitches: (number | null)[], weights: number[]): num
 }
 
 /** Steps 1 to 4: cuts the pitch track into notes, in seconds. */
-export function segmentNotes(frames: PitchFrame[]): { notes: HeardNote[]; tuning: number } {
-  if (frames.length === 0) return { notes: [], tuning: 0 };
+export function segmentNotes(frames: PitchFrame[]): { notes: HeardNote[]; tuning: number; pitches: (number | null)[] } {
+  if (frames.length === 0) return { notes: [], tuning: 0, pitches: [] };
   const hop = frames.length > 1 ? frames[1].time - frames[0].time : 0.01;
   const smoothed = smoothPitches(frames);
   const tuning = tuningOffset(
@@ -173,7 +180,7 @@ export function segmentNotes(frames: PitchFrame[]): { notes: HeardNote[]; tuning
     }
   }
   finish(current);
-  return { notes, tuning };
+  return { notes, tuning, pitches };
 }
 
 export interface GridOptions {
@@ -222,13 +229,19 @@ export function notesToGrid(heard: HeardNote[], options: GridOptions): Note[] {
 }
 
 /** All steps: pitch track in, notes on the grid out. */
-export function transcribe(frames: PitchFrame[], options: GridOptions): TranscribeResult & { startAt: number } {
-  const { notes, tuning } = segmentNotes(frames);
+export function transcribe(
+  frames: PitchFrame[],
+  options: GridOptions,
+): TranscribeResult & { startAt: number; trace: TracePoint[] } {
+  const { notes, tuning, pitches } = segmentNotes(frames);
   const startAt = options.startAt ?? notes[0]?.start ?? 0;
+  const ticksPerSecond = (options.tempo / 60) * TICKS_PER_BEAT;
+  const trace = frames.map((f, i) => ({ tick: (f.time - startAt) * ticksPerSecond, pitch: pitches[i] }));
   return {
     notes: notesToGrid(notes, { ...options, startAt }),
     tuningCents: Math.round(tuning * 100),
     heard: notes.length,
     startAt,
+    trace,
   };
 }

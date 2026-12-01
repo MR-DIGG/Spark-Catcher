@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Note } from '../song/model';
+import type { TracePoint } from '../song/transcribe';
 import {
   addNote,
   deleteNote,
@@ -36,6 +37,8 @@ export interface PianoRollProps {
   /** Called once per finished edit (not on every mouse movement), so undo works per edit. */
   onCommit: (notes: Note[]) => void;
   onPreview: (pitch: number) => void;
+  /** The pitch that was sung, drawn as a line behind the notes to trace over. */
+  trace?: TracePoint[] | null;
 }
 
 interface Drag {
@@ -50,17 +53,39 @@ interface Drag {
   moved: boolean;
 }
 
-/**
- * The piano roll: time runs left to right, pitch bottom to top.
- * Click an empty spot to add a note, drag a note to move it, drag its right
- * edge to change its length, double-click or press Delete to remove it.
- */
 /** A note the user has moved or checked is no longer marked unsure. */
 function confirmed(note: Note): Note {
   if (!note.unsure) return note;
   const { unsure: _unsure, ...rest } = note;
   return rest;
 }
+
+/**
+ * Turns the sung pitch line into SVG path data. The line breaks where nothing
+ * was sung. `yFor` gives the height of a (fractional) pitch, or null when it
+ * is off the roll.
+ */
+export function tracePath(trace: TracePoint[], lengthTicks: number, yFor: (pitch: number) => number | null): string {
+  let d = '';
+  let drawing = false;
+  let lastY = 0;
+  for (const p of trace) {
+    const y = p.pitch === null || p.tick < 0 || p.tick > lengthTicks ? null : yFor(p.pitch);
+    // A jump of more than about two rows is a new phrase, not a slide: start a new line.
+    if (y === null || (drawing && Math.abs(y - lastY) > ROW_HEIGHT * 2.5)) drawing = false;
+    if (y === null) continue;
+    d += `${drawing ? 'L' : 'M'}${(p.tick * PX_PER_TICK).toFixed(1)} ${y.toFixed(1)}`;
+    drawing = true;
+    lastY = y;
+  }
+  return d;
+}
+
+/**
+ * The piano roll: time runs left to right, pitch bottom to top.
+ * Click an empty spot to add a note, drag a note to move it, drag its right
+ * edge to change its length, double-click or press Delete to remove it.
+ */
 
 export function PianoRoll(props: PianoRollProps) {
   const { notes, lengthTicks, ticksPerBar, beatTicks, grid, noteLength, musicKey, scaleLock } = props;
@@ -105,6 +130,21 @@ export function PianoRoll(props: PianoRollProps) {
 
   const width = lengthTicks * PX_PER_TICK;
   const height = rows.length * ROW_HEIGHT;
+
+  /** Height of the middle of a row for a fractional pitch, between the rows around it. */
+  const yForPitch = (pitch: number): number | null => {
+    if (pitch > rows[0] || pitch < rows[rows.length - 1]) return null;
+    const i = rowOf(pitch);
+    if (rows[i] === pitch || i === 0) return (i + 0.5) * ROW_HEIGHT;
+    const above = rows[i - 1];
+    const frac = (above - pitch) / (above - rows[i]);
+    return (i - 1 + frac + 0.5) * ROW_HEIGHT;
+  };
+  const traceD = useMemo(
+    () => (props.trace ? tracePath(props.trace, lengthTicks, yForPitch) : ''),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.trace, rows, lengthTicks],
+  );
 
   function pointFromEvent(e: PointerEvent) {
     const rect = svgRef.current!.getBoundingClientRect();
@@ -306,6 +346,7 @@ export function PianoRoll(props: PianoRollProps) {
               />
             );
           })}
+          {traceD && <path className="trace" d={traceD} aria-hidden="true" />}
           {props.cursorTick != null && (
             <line
               className="cursor"

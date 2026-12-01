@@ -17,7 +17,7 @@ import {
   type Recording,
 } from '../audio/recorder';
 import { trackPitch } from '../audio/pitch';
-import { transcribe, type TranscribeResult } from '../song/transcribe';
+import { transcribe, type TracePoint, type TranscribeResult } from '../song/transcribe';
 import { PianoRoll } from './PianoRoll';
 
 const NOTE_LENGTHS = [
@@ -51,7 +51,10 @@ export function MelodyEditor({
   const [singState, setSingState] = useState<'off' | 'countin' | 'recording' | 'working'>('off');
   const [singClicks, setSingClicks] = useState(false);
   const [singMessage, setSingMessage] = useState<string | null>(null);
-  const [heard, setHeard] = useState<{ rec: Recording; startAt: number } | null>(null);
+  const [heard, setHeard] = useState<{ rec: Recording; startAt: number; trace: TracePoint[]; sectionId: string } | null>(
+    null,
+  );
+  const [showTrace, setShowTrace] = useState(true);
   const [heardSpeed, setHeardSpeed] = useState(1);
   const recorder = useRef<ActiveRecording | null>(null);
   /** Audio context time of bar 1 (just after the count-in) while singing. */
@@ -221,27 +224,37 @@ export function MelodyEditor({
       grid,
       length,
     });
-    setHeard({ rec, startAt: result.startAt });
+    setHeard({ rec, startAt: result.startAt, trace: result.trace, sectionId: section.id });
     setSingState('off');
     setSingMessage(describeResult(result));
     if (result.notes.length) onChangeNotes(result.notes);
   }
 
+  /**
+   * Plays the recording under the section, with the playhead. With a loop bar
+   * chosen, repeats just that bar of the recording.
+   */
   function playHeard() {
     if (!heard) return;
     stop();
     const me = run.current;
-    void playRecording(heard.rec, heard.startAt, heardSpeed, () => {
-      if (me === run.current) setPlayhead(null);
-    });
-    // The playhead follows the recording, slowed down to match.
-    const ticks = Math.min(length, ((heard.rec.samples.length / heard.rec.sampleRate - heard.startAt) * ticksPerSecond));
+    const recSeconds = heard.rec.samples.length / heard.rec.sampleRate;
+    const sectionEnd = Math.min(recSeconds, heard.startAt + length / ticksPerSecond);
+    const looping = loopBar !== null;
+    const fromTick = looping ? loopBar * barTicks : 0;
+    const from = heard.startAt + fromTick / ticksPerSecond;
+    const loop = looping ? { start: from, end: Math.min(recSeconds, from + barTicks / ticksPerSecond) } : undefined;
+    const spanTicks = looping ? barTicks : (sectionEnd - heard.startAt) * ticksPerSecond;
+    if (spanTicks <= 0 || from >= recSeconds) return;
+    void playRecording(heard.rec, from, heardSpeed, undefined, loop);
+    // Without a loop, stop at the end of the section.
+    if (!looping) tapTimers.current.push(setTimeout(stop, ((spanTicks / ticksPerSecond) * 1000) / heardSpeed + 50));
     const started = performance.now() + 20;
     const step = () => {
       if (me !== run.current) return;
       const elapsed = ((performance.now() - started) / 1000) * ticksPerSecond * heardSpeed;
-      if (elapsed >= ticks) return setPlayhead(null);
-      setPlayhead(Math.max(0, elapsed));
+      if (!looping && elapsed >= spanTicks) return setPlayhead(null);
+      setPlayhead(fromTick + Math.max(0, looping ? elapsed % spanTicks : elapsed));
       frame.current = requestAnimationFrame(step);
     };
     step();
@@ -302,6 +315,7 @@ export function MelodyEditor({
 
   // Stop sound when leaving the section or the editor.
   useEffect(() => stop, [section.id]);
+  const heardHere = heard && heard.sectionId === section.id ? heard : null;
   // A loop bar past the end of a shortened section is turned off.
   useEffect(() => {
     if (loopBar !== null && loopBar >= section.bars) setLoopBar(null);
@@ -424,11 +438,15 @@ export function MelodyEditor({
             }}
           />
         </label>
-        {heard && (
+        {heardHere && (
           <>
             <button disabled={singState !== 'off'} onClick={playHeard}>
-              🔊 Hear recording
+              🔊 Hear recording{loopBar !== null ? ` (bar ${loopBar + 1})` : ''}
             </button>
+            <label className="inline">
+              <input type="checkbox" checked={showTrace} onChange={(e) => setShowTrace(e.target.checked)} />
+              Show sung pitch
+            </label>
             <label className="inline">
               Speed
               <select value={heardSpeed} onChange={(e) => setHeardSpeed(Number(e.target.value))}>
@@ -491,6 +509,7 @@ export function MelodyEditor({
         onCursor={typing ? setCursor : undefined}
         onCommit={onChangeNotes}
         onPreview={(p) => void previewPitch(p)}
+        trace={heardHere && showTrace ? heardHere.trace : null}
       />
       <p className="muted hint">
         Click to add a note. Drag to move it, drag its right edge to change its length. Double-click or press
