@@ -347,7 +347,7 @@ export function MelodyEditor({
   });
 
   return (
-    <section className="panel" aria-labelledby="melody-heading">
+    <section className="panel" aria-labelledby="melody-heading" data-tour="melody">
       <h2 id="melody-heading">Melody: {section.name}</h2>
       <div className="toolbar">
         {playhead === null && tapState === 'off' && singState === 'off' ? (
@@ -417,7 +417,7 @@ export function MelodyEditor({
         </button>
       </div>
       <div className="toolbar">
-        <button disabled={singState !== 'off' || tapState !== 'off'} onClick={() => void startSinging()}>
+        <button data-tour="sing" disabled={singState !== 'off' || tapState !== 'off'} onClick={() => void startSinging()}>
           🎤 Sing it
         </button>
         <label className="inline" title="Use headphones, or the clicks are recorded too">

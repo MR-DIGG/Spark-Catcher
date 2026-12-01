@@ -76,7 +76,7 @@ export function ChordEditor({
   }
 
   return (
-    <section className="panel" aria-labelledby="chords-heading">
+    <section className="panel" aria-labelledby="chords-heading" data-tour="chords">
       <h2 id="chords-heading">Chords: {section.name}</h2>
 
       <div className="chord-bars" role="list" aria-label="Chords by bar">
