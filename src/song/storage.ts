@@ -12,6 +12,24 @@ interface MusicalityDB extends DBSchema {
     value: Song;
     indexes: { updatedAt: string };
   };
+  recordings: {
+    key: string;
+    value: StoredRecording;
+    indexes: { songId: string };
+  };
+}
+
+/**
+ * A recording kept with a section of a song, so the songwriter can keep
+ * listening to it while fixing notes, even after closing the browser.
+ */
+export interface StoredRecording {
+  sectionId: string;
+  songId: string;
+  samples: Float32Array;
+  sampleRate: number;
+  /** Seconds into the recording where bar 1 starts; null until the beat is found. */
+  startAt: number | null;
 }
 
 export interface SongSummary {
@@ -21,15 +39,21 @@ export interface SongSummary {
 }
 
 const DB_NAME = 'musicality';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<MusicalityDB>> | null = null;
 
 function db(): Promise<IDBPDatabase<MusicalityDB>> {
   dbPromise ??= openDB<MusicalityDB>(DB_NAME, DB_VERSION, {
-    upgrade(database) {
-      const store = database.createObjectStore('songs', { keyPath: 'id' });
-      store.createIndex('updatedAt', 'updatedAt');
+    upgrade(database, oldVersion) {
+      if (oldVersion < 1) {
+        const store = database.createObjectStore('songs', { keyPath: 'id' });
+        store.createIndex('updatedAt', 'updatedAt');
+      }
+      if (oldVersion < 2) {
+        const recordings = database.createObjectStore('recordings', { keyPath: 'sectionId' });
+        recordings.createIndex('songId', 'songId');
+      }
     },
   });
   return dbPromise;
@@ -56,7 +80,18 @@ export async function listSongs(): Promise<SongSummary[]> {
 }
 
 export async function deleteSong(id: string): Promise<void> {
-  await (await db()).delete('songs', id);
+  const database = await db();
+  await database.delete('songs', id);
+  for (const key of await database.getAllKeysFromIndex('recordings', 'songId', id)) await database.delete('recordings', key);
+}
+
+export async function saveRecording(recording: StoredRecording): Promise<void> {
+  await (await db()).put('recordings', recording);
+}
+
+/** All recordings kept for a song's sections. */
+export async function loadRecordings(songId: string): Promise<StoredRecording[]> {
+  return (await db()).getAllFromIndex('recordings', 'songId', songId);
 }
 
 /** Test helper: closes the connection so a test can start from a clean database. */

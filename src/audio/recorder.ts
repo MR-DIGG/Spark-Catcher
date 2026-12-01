@@ -133,6 +133,8 @@ export async function playRecording(
   onEnd?: () => void,
   /** Repeat this stretch, in seconds of the recording, until stopped. */
   loop?: { start: number; end: number },
+  /** Audio context time to start at, to line up with notes or clicks started at the same time. */
+  at?: number,
 ): Promise<void> {
   stopRecordingPlayback();
   const ctx = await audioContext();
@@ -151,7 +153,7 @@ export async function playRecording(
     if (playing === src) playing = null;
     onEnd?.();
   };
-  src.start(ctx.currentTime + 0.02, Math.max(0, from));
+  src.start(at ?? ctx.currentTime + 0.02, Math.max(0, from));
   playing = src;
 }
 
