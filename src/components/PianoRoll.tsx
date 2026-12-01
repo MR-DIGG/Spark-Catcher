@@ -29,6 +29,10 @@ export interface PianoRollProps {
   scaleLock: boolean;
   /** Where playback is, in ticks, or null when stopped. */
   playheadTick: number | null;
+  /** Where typed notes go, in ticks, or null when not typing notes. */
+  cursorTick?: number | null;
+  /** When set, clicking empty space moves the typing cursor instead of adding a note. */
+  onCursor?: (tick: number) => void;
   /** Called once per finished edit (not on every mouse movement), so undo works per edit. */
   onCommit: (notes: Note[]) => void;
   onPreview: (pitch: number) => void;
@@ -116,6 +120,10 @@ export function PianoRoll(props: PianoRollProps) {
     const { x, y } = pointFromEvent(e);
     if (x < 0 || y < 0 || y >= height) return;
     const tick = snapDown(x / PX_PER_TICK, grid);
+    if (props.onCursor) {
+      props.onCursor(Math.min(tick, lengthTicks - grid));
+      return;
+    }
     const note = fitNote({ tick, dur: noteLength, pitch: pitchAtY(y) }, lengthTicks, grid);
     const result = addNote(notes, note);
     props.onPreview(note.pitch);
@@ -288,6 +296,15 @@ export function PianoRoll(props: PianoRollProps) {
               />
             );
           })}
+          {props.cursorTick != null && (
+            <line
+              className="cursor"
+              x1={props.cursorTick * PX_PER_TICK}
+              x2={props.cursorTick * PX_PER_TICK}
+              y1={0}
+              y2={height}
+            />
+          )}
           {props.playheadTick !== null && (
             <line
               className="playhead"

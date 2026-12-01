@@ -20,14 +20,19 @@ export function songFromFileText(text: string): Song {
   return parseSong(data);
 }
 
-/** A safe file name built from the song title. */
-export function fileNameFor(song: Song): string {
+/** A safe file name, without extension, built from the song title. */
+export function fileBaseFor(song: Song): string {
   const base = song.title
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-  return (base || 'song') + FILE_EXTENSION;
+  return base || 'song';
+}
+
+/** A safe file name built from the song title. */
+export function fileNameFor(song: Song): string {
+  return fileBaseFor(song) + FILE_EXTENSION;
 }
 
 /** Starts a browser download of the song file. */

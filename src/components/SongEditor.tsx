@@ -3,6 +3,8 @@ import { SECTION_TYPES, type SectionType, type Song } from '../song/model';
 import { record, redo, startHistory, undo } from '../song/history';
 import { sectionLength, trimToLength } from '../song/melody';
 import { MelodyEditor } from './MelodyEditor';
+import { ChordEditor } from './ChordEditor';
+import { downloadMidi } from '../song/midi';
 import {
   addSection,
   appendToForm,
@@ -15,7 +17,7 @@ import {
   updateSection,
 } from '../song/edit';
 import { saveSong } from '../song/storage';
-import { downloadSong } from '../song/file';
+import { downloadSong, fileBaseFor } from '../song/file';
 import { KEYS } from '../song/keys';
 
 const AUTOSAVE_DELAY_MS = 600;
@@ -115,6 +117,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           ↷ Redo
         </button>
         <button onClick={() => downloadSong(song)}>Download song file</button>
+        <button onClick={() => downloadMidi(song, fileBaseFor(song))}>Export MIDI</button>
       </header>
 
       <section className="panel" aria-labelledby="details-heading">
@@ -209,7 +212,11 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
                     if (Number.isInteger(bars) && bars >= 1 && bars <= 256) {
                       // Shortening a section drops notes past its new end.
                       const length = sectionLength({ bars }, song.meta);
-                      setSong(updateSection(song, s.id, { bars, melody: trimToLength(s.melody, length) }));
+                      setSong(updateSection(song, s.id, {
+                          bars,
+                          melody: trimToLength(s.melody, length),
+                          chords: trimToLength(s.chords, length),
+                        }));
                     }
                   }}
                 />
@@ -219,7 +226,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
                 aria-pressed={s.id === activeId}
                 onClick={() => setActiveId(s.id)}
               >
-                {s.melody.length ? `Melody (${s.melody.length})` : 'Write melody'}
+                {s.id === activeId ? 'Editing' : 'Edit'}
               </button>
               <button onClick={() => setSong(appendToForm(song, s.id))}>Play again</button>
               <button
@@ -284,20 +291,27 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
       </section>
 
       {active ? (
-        <MelodyEditor
-          section={active}
-          meta={song.meta}
-          onChangeNotes={(melody) => setSong(updateSection(song, active.id, { melody }))}
-        />
+        <>
+          <MelodyEditor
+            section={active}
+            meta={song.meta}
+            onChangeNotes={(melody) => setSong(updateSection(song, active.id, { melody }))}
+          />
+          <ChordEditor
+            section={active}
+            meta={song.meta}
+            onChangeChords={(chords) => setSong(updateSection(song, active.id, { chords }))}
+          />
+        </>
       ) : (
         <section className="panel coming-soon">
-          <p className="muted">Pick a section above and choose “Write melody”.</p>
+          <p className="muted">Pick a section above and choose “Edit”.</p>
         </section>
       )}
 
       <section className="panel coming-soon">
-        <h2>Chords and lyrics</h2>
-        <p className="muted">The chord and lyric editors are coming next.</p>
+        <h2>Lyrics</h2>
+        <p className="muted">The lyric editor is coming in a later milestone.</p>
       </section>
     </main>
   );

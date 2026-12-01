@@ -356,3 +356,59 @@ label.inline {
   stroke: var(--danger);
   stroke-width: 2;
 }
+.piano-roll .cursor {
+  stroke: var(--good);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+.typing-help {
+  font-size: 0.9rem;
+  background: var(--roll-tonic);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 0 0 12px;
+}
+
+/* ---- Chord editor ----------------------------------------------------- */
+
+.chord-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.chord-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 8px;
+  min-height: 52px;
+}
+.chord-bar.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.bar-number {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.chord-symbol {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.chord-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+}
+.numeral {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
