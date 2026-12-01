@@ -10,6 +10,7 @@ import { songToMusicXml } from '../song/musicxml';
 import { songToChordPro } from '../song/chordpro';
 import { saveFile } from '../song/save';
 import { LeadSheet } from './LeadSheet';
+import { LyricsEditor } from './LyricsEditor';
 import {
   addSection,
   appendToForm,
@@ -375,10 +376,13 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         </section>
       )}
 
-      <section className="panel coming-soon">
-        <h2>Lyrics</h2>
-        <p className="muted">The lyric editor is coming in a later milestone.</p>
-      </section>
+      {active && (
+        <LyricsEditor
+          section={active}
+          onChangeLyrics={(lyrics) => setHistory((h) => record(h, updateSection(h.present, active.id, { lyrics })))}
+          onChangeNotes={(melody) => setHistory((h) => record(h, updateSection(h.present, active.id, { melody })))}
+        />
+      )}
     </main>
   );
 }

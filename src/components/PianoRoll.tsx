@@ -340,18 +340,24 @@ export function PianoRoll(props: PianoRollProps) {
             const fitLabel =
               fit === 'clash' ? ` (clashes with ${chord!.symbol})` : fit === 'passing' ? ` (passing note over ${chord!.symbol})` : '';
             return (
-              <rect
-                key={i}
-                className={`note${i === selected ? ' selected' : ''}${outOfKey ? ' out-of-key' : ''}${n.unsure ? ' unsure' : ''}${fit && fit !== 'chord' ? ` fit-${fit}` : ''}`}
-                x={n.tick * PX_PER_TICK + 0.5}
-                y={rowOf(n.pitch) * ROW_HEIGHT + 1}
-                width={Math.max(4, n.dur * PX_PER_TICK - 1)}
-                height={ROW_HEIGHT - 2}
-                rx={3}
-                aria-label={`Note ${pitchName(n.pitch, flats)}${outOfKey ? ' (out of key)' : ''}${fitLabel}${n.unsure ? ' (unsure)' : ''}`}
-                onPointerDown={(e) => onNotePointerDown(e, i)}
-                onDoubleClick={() => remove(i)}
-              />
+              <g key={i}>
+                <rect
+                  className={`note${i === selected ? ' selected' : ''}${outOfKey ? ' out-of-key' : ''}${n.unsure ? ' unsure' : ''}${fit && fit !== 'chord' ? ` fit-${fit}` : ''}`}
+                  x={n.tick * PX_PER_TICK + 0.5}
+                  y={rowOf(n.pitch) * ROW_HEIGHT + 1}
+                  width={Math.max(4, n.dur * PX_PER_TICK - 1)}
+                  height={ROW_HEIGHT - 2}
+                  rx={3}
+                  aria-label={`Note ${pitchName(n.pitch, flats)}${outOfKey ? ' (out of key)' : ''}${fitLabel}${n.unsure ? ' (unsure)' : ''}`}
+                  onPointerDown={(e) => onNotePointerDown(e, i)}
+                  onDoubleClick={() => remove(i)}
+                />
+                {n.syllable && (
+                  <text className="syllable" x={n.tick * PX_PER_TICK + 3} y={rowOf(n.pitch) * ROW_HEIGHT + 12}>
+                    {n.syllable}
+                  </text>
+                )}
+              </g>
             );
           })}
           {traceD && <path className="trace" d={traceD} aria-hidden="true" />}

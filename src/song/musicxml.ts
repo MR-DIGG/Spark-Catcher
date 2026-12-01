@@ -161,6 +161,8 @@ export function songToMusicXml(song: Song): string {
   const barTicks = ticksPerBar(song.meta);
   const bars = layoutSong(song);
   const measures: string[] = [];
+  /** The last syllable written ended with a hyphen: the word is not finished. */
+  let wordGoesOn = false;
 
   bars.forEach((bar, i) => {
     let x = `<measure number="${i + 1}">`;
@@ -221,7 +223,11 @@ export function songToMusicXml(song: Song): string {
             x += '<notations>' + (tieStop ? '<tied type="stop"/>' : '') + (tieStart ? '<tied type="start"/>' : '') + '</notations>';
           }
           if (ev.note?.syllable && k === 0 && !tieStop) {
-            x += `<lyric number="1"><syllabic>single</syllabic><text>${escapeXml(ev.note.syllable)}</text></lyric>`;
+            // "twin-" begins a word that the next syllable continues.
+            const continues = ev.note.syllable.endsWith('-');
+            const syllabic = wordGoesOn ? (continues ? 'middle' : 'end') : continues ? 'begin' : 'single';
+            wordGoesOn = continues;
+            x += `<lyric number="1"><syllabic>${syllabic}</syllabic><text>${escapeXml(ev.note.syllable.replace(/-$/, ''))}</text></lyric>`;
           }
           x += '</note>';
           partStart += part.ticks;
