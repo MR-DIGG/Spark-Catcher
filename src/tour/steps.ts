@@ -1,6 +1,7 @@
 /**
  * The first-visit tutorial: short text bubbles that point at each part of
- * the app in the order a song usually gets written.
+ * the app in the order a song usually gets written: record, beat,
+ * melody, key, chords, lyrics, song shape.
  */
 
 export interface TourStep {
@@ -19,48 +20,48 @@ export interface TourStep {
 export const TOUR_STEPS: TourStep[] = [
   {
     title: 'Welcome to Musicality',
-    text: 'This app helps you turn a song idea into a written song. This quick tour shows you around. It takes about a minute.',
+    text: 'This app helps you turn a song idea into a written song, one step at a time. This quick tour shows you around. It takes about a minute.',
   },
   {
     target: 'new-song',
     title: 'Start a song',
     text: 'Click “New song” to begin. Your songs save by themselves in this browser.',
-    waitFor: 'melody',
+    waitFor: 'steps',
   },
   {
-    target: 'details',
-    title: 'Song details',
-    text: 'Name your song and set how fast it goes. If you don’t know the key, leave it: the app can guess it from your tune later.',
+    target: 'record',
+    title: '1. Get your idea in',
+    text: 'Start here. Press Record and sing or hum your idea, or open a voice memo. No music theory needed, and no clicks to follow.',
   },
   {
-    target: 'sing',
-    title: 'Get your tune in',
-    text: 'Press “Sing it” and hum or sing your idea. The app turns it into notes. You can also open a recording or click notes in by hand.',
+    target: 'step-tempo',
+    title: '2. Find the beat',
+    text: 'Next, tap along while your recording plays, or let the app detect the beat. Getting the beat right makes the notes land in the right places.',
   },
   {
-    target: 'melody',
-    title: 'Fix the notes',
-    text: 'Your tune shows here as blocks. Drag a block to move it. Pink blocks are notes the app wasn’t sure about, so give those a listen.',
+    target: 'step-melody',
+    title: '3. Check the melody',
+    text: 'Your tune shows as blocks over the line of what you sang. Play your voice, the notes, or both together, and drag the slider to move around. Drag blocks to fix them.',
   },
   {
-    target: 'chords',
-    title: 'Add chords',
-    text: 'Click a bar, then pick a chord for it. Once the song has a key, press “Suggest chords for this melody” for ideas that fit your tune.',
+    target: 'step-details',
+    title: '4. Key and details',
+    text: 'The app guesses your key from the tune, so you don’t need to know it. Change it here if you like, and pick a genre.',
   },
   {
-    target: 'lyrics',
-    title: 'Write the words',
-    text: 'Type your lyrics one line per line. The app counts syllables, shows which lines rhyme, and puts the words on your notes.',
+    target: 'step-chords',
+    title: '5. Chords',
+    text: 'Click a bar and pick a chord, or press “Suggest chords for this melody” for ideas that fit your tune.',
   },
   {
-    target: 'sections',
-    title: 'Verses, choruses and more',
-    text: 'A song has parts. Click a part to work on it. “Suggest ideas” fills an empty part using your own tune. Tick Lock to keep a part as it is.',
+    target: 'step-lyrics',
+    title: '6. Lyrics',
+    text: 'Type your words one line per line. The app counts syllables, shows rhymes, and puts the words on your notes.',
   },
   {
-    target: 'form',
-    title: 'Song order',
-    text: 'Choose a shape like Verse, Chorus, Verse, Chorus and press “Use this form”. Then press “Play song” to hear it all with a simple band.',
+    target: 'step-song',
+    title: '7. Song shape',
+    text: 'Add verses and choruses, pick a song order like Verse, Chorus, Verse, Chorus, and play the whole song with a simple band.',
   },
   {
     target: 'header',
@@ -69,7 +70,7 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     title: 'That’s it',
-    text: 'Have fun writing. You can see this tour again any time with the “Tutorial” button.',
+    text: 'You can jump between steps any time using the numbered buttons. See this tour again with the “Tutorial” button.',
   },
 ];
 

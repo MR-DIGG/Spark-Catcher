@@ -67,17 +67,19 @@ export function ticksToSeconds(ticks: number, tempo: number): number {
 
 /**
  * Plays a list of notes from the start. Calls onEnd when finished.
- * Returns the total length in seconds.
+ * Returns the total length in seconds. `at` is an audio context time to
+ * start at, to line the notes up with a recording started at the same time.
  */
 export async function playNotes(
   notes: (Note & { velocity?: number })[],
   tempo: number,
   lengthTicks: number,
   onEnd: () => void,
+  at?: number,
 ): Promise<number> {
   stopPlayback();
   const { Tone, synth } = await ready();
-  const start = Tone.now() + 0.05;
+  const start = at ?? Tone.now() + 0.05;
   for (const n of notes) {
     synth.triggerAttackRelease(
       pitchToFrequency(n.pitch),
@@ -208,6 +210,16 @@ export async function playClicks(
     clickSynth.triggerAttackRelease(accent ? 'C6' : 'G5', 0.03, start + i * beat, accent ? 0.9 : 0.5);
   }
   return { lead, at: start };
+}
+
+/**
+ * Plays a click at each of the given audio context times; accented clicks
+ * (the first beat of a bar) are higher and louder.
+ */
+export async function playClicksAt(times: { at: number; accent: boolean }[]): Promise<void> {
+  const { Tone } = await ready();
+  clickSynth ??= new Tone.MembraneSynth({ octaves: 2, pitchDecay: 0.01 }).toDestination();
+  for (const t of times) clickSynth.triggerAttackRelease(t.accent ? 'C6' : 'G5', 0.03, t.at, t.accent ? 0.9 : 0.5);
 }
 
 /** Stops playback and silences any sounding notes. */

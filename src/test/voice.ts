@@ -116,7 +116,7 @@ export function singMelody(
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 
 /** A random singable pop/folk-style melody: mostly steps, some leaps, in a major key. */
-export function randomMelody(seed: number): { notes: SungNote[]; style: VoiceStyle } {
+export function randomMelody(seed: number): { notes: SungNote[]; style: VoiceStyle; tempo: number } {
   const rand = random(seed * 7919);
   const low = rand() < 0.5;
   const tonic = (low ? 48 : 57) + Math.floor(rand() * 5);
@@ -151,5 +151,5 @@ export function randomMelody(seed: number): { notes: SungNote[]; style: VoiceSty
     formants: vowels[Math.floor(rand() * vowels.length)],
     consonants: rand() < 0.5,
   };
-  return { notes, style };
+  return { notes, style, tempo };
 }

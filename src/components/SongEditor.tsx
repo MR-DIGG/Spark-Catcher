@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SECTION_TYPES, type SectionType, type Song } from '../song/model';
 import { record, redo, startHistory, undo } from '../song/history';
-import { sectionLength, trimToLength } from '../song/melody';
+import { sectionLength, ticksPerBar, trimToLength } from '../song/melody';
 import { MelodyEditor } from './MelodyEditor';
 import { ThemeToggle } from './ThemeToggle';
 import { ChordEditor } from './ChordEditor';
@@ -26,12 +26,30 @@ import {
   updateMeta,
   updateSection,
 } from '../song/edit';
-import { saveSong } from '../song/storage';
+import { loadRecordings, saveRecording, saveSong } from '../song/storage';
+import { RecordStep } from './RecordStep';
+import { TempoStep } from './TempoStep';
+import { analyseRecording, type Take } from '../song/takes';
+import { transcribe } from '../song/transcribe';
+import { TICKS_PER_BEAT } from '../song/model';
+import type { Recording } from '../audio/recorder';
 import { downloadSong, fileBaseFor } from '../song/file';
 import { KEYS } from '../song/keys';
 import { guessKey } from '../music/harmony';
 
 const AUTOSAVE_DELAY_MS = 600;
+
+/** The steps of writing a song, in the order they usually happen. */
+const STEPS = [
+  { id: 'record', label: 'Record' },
+  { id: 'tempo', label: 'Beat' },
+  { id: 'melody', label: 'Melody' },
+  { id: 'details', label: 'Key & details' },
+  { id: 'chords', label: 'Chords' },
+  { id: 'lyrics', label: 'Lyrics' },
+  { id: 'song', label: 'Song shape' },
+] as const;
+type Step = (typeof STEPS)[number]['id'];
 
 type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
 
@@ -70,7 +88,66 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [newType, setNewType] = useState<SectionType>('bridge');
   const firstRender = useRef(true);
+  // A new song starts at recording; a song with notes opens on the melody.
+  const [step, setStep] = useState<Step>(() => (initial.sections.some((s) => s.melody.length > 0) ? 'melody' : 'record'));
+  const [takes, setTakes] = useState<Record<string, Take>>({});
+  const [melodyNotice, setMelodyNotice] = useState<string | null>(null);
+  const take = activeId ? (takes[activeId] ?? null) : null;
+  const stepIndex = STEPS.findIndex((x) => x.id === step);
 
+  // Recordings are kept in the browser with the song.
+  useEffect(() => {
+    loadRecordings(initial.id)
+      .then((all) =>
+        setTakes(Object.fromEntries(all.map((r) => [r.sectionId, { rec: { samples: r.samples, sampleRate: r.sampleRate }, startAt: r.startAt }]))),
+      )
+      .catch(() => {});
+  }, [initial.id]);
+
+  function keepTake(sectionId: string, t: Take) {
+    setTakes((all) => ({ ...all, [sectionId]: t }));
+    saveRecording({ sectionId, songId: song.id, samples: t.rec.samples, sampleRate: t.rec.sampleRate, startAt: t.startAt }).catch(() =>
+      setFileError('The recording could not be kept in this browser. It works until you close the song.'),
+    );
+  }
+
+  function goTo(next: Step) {
+    setMelodyNotice(null);
+    setStep(next);
+    window.scrollTo?.({ top: 0 });
+  }
+
+  /** After the beat is found: sets the tempo, writes the notes into the section, and guesses the key. */
+  function applyBeat(tempo: number, timeSignature: [number, number], startAt: number) {
+    if (!active || !take) return;
+    keepTake(active.id, { ...take, startAt });
+    const meta = { ...song.meta, tempo, timeSignature };
+    const barTicks = ticksPerBar(meta);
+    const all = transcribe(analyseRecording(take.rec).frames, { tempo, startAt, grid: TICKS_PER_BEAT / 4, length: 256 * barTicks });
+    const lastEnd = Math.max(0, ...all.notes.map((n) => n.tick + n.dur));
+    const bars = Math.min(256, Math.max(1, Math.ceil(lastEnd / barTicks)));
+    let next = updateMeta(song, { tempo, timeSignature });
+    next = updateSection(next, active.id, {
+      bars,
+      melody: all.notes,
+      chords: trimToLength(active.chords, bars * barTicks),
+    });
+    let keyText = '';
+    if (!song.meta.key && all.notes.length) {
+      const guesses = guessKey(next.sections.flatMap((s) => s.melody));
+      if (guesses.length) {
+        next = updateMeta(next, { key: guesses[0].name });
+        keyText = ` Your tune sounds like ${guesses[0].name}; you can change the key in step 4.`;
+      }
+    }
+    setSong(next);
+    setMelodyNotice(
+      all.notes.length
+        ? `Heard ${all.notes.length} notes over ${bars} bars.${keyText} Pink notes are ones the app is unsure of. Play your voice and the notes together to check them. Undo goes back.`
+        : 'No notes were heard. Try recording again a little louder, humming on “da” or “la”.',
+    );
+    setStep('melody');
+  }
   // Save automatically shortly after each change.
   useEffect(() => {
     if (firstRender.current) {
@@ -196,252 +273,317 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         />
       )}
 
-      <section className="panel" aria-labelledby="details-heading" data-tour="details">
-        <h2 id="details-heading">Song details</h2>
-        <div className="fields">
-          <label>
-            Tempo (beats per minute)
-            <input
-              type="number"
-              min={20}
-              max={400}
-              value={song.meta.tempo}
-              onChange={(e) => {
-                const tempo = Number(e.target.value);
-                if (tempo >= 20 && tempo <= 400) setSong(updateMeta(song, { tempo }));
-              }}
-            />
-          </label>
-          <label>
-            Key
-            <select
-              value={song.meta.key}
-              onChange={(e) => setSong(updateMeta(song, { key: e.target.value }))}
-            >
-              <option value="">Not chosen yet</option>
-              {KEYS.map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Time signature
-            <select
-              value={song.meta.timeSignature.join('/')}
-              onChange={(e) => {
-                const [a, b] = e.target.value.split('/').map(Number);
-                setSong(updateMeta(song, { timeSignature: [a, b] }));
-              }}
-            >
-              {['4/4', '3/4', '6/8', '2/4', '12/8'].map((ts) => (
-                <option key={ts}>{ts}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Genre
-            <select
-              value={song.meta.genre}
-              onChange={(e) => setSong(updateMeta(song, { genre: e.target.value }))}
-            >
-              {['pop', 'rock', 'folk', 'singer-songwriter'].map((g) => (
-                <option key={g}>{g}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="toolbar">
+      <nav className="steps" aria-label="Steps" data-tour="steps">
+        {STEPS.map((x, i) => (
           <button
-            onClick={() => {
-              const guesses = guessKey(song.sections.flatMap((s) => s.melody));
-              if (guesses.length === 0) {
-                setKeyNote('Add some melody notes first, then the app can guess the key from them.');
-                return;
-              }
-              setSong(updateMeta(song, { key: guesses[0].name }));
-              setKeyNote(
-                `Your melody sounds most like ${guesses[0].name}. Other close fits: ${guesses[1].name}, ${guesses[2].name}. Undo goes back.`,
-              );
-            }}
+            key={x.id}
+            data-tour={`step-${x.id}`}
+            className={step === x.id ? 'primary' : 'quiet'}
+            aria-current={step === x.id ? 'step' : undefined}
+            disabled={x.id === 'tempo' && !take}
+            title={x.id === 'tempo' && !take ? 'Record this part first' : ''}
+            onClick={() => goTo(x.id)}
           >
-            Guess key from melody
+            {i + 1}. {x.label}
           </button>
-          {keyNote && (
-            <span className="muted" role="status">
-              {keyNote}
-            </span>
-          )}
+        ))}
+      </nav>
+      {(step === 'melody' || step === 'chords' || step === 'lyrics') && (
+        <div className="toolbar section-picker">
+          <label className="inline">
+            Working on
+            <select value={activeId ?? ''} onChange={(e) => setActiveId(e.target.value)}>
+              {song.sections.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="quiet" onClick={() => goTo('song')}>
+            Add or change parts (step 7)
+          </button>
         </div>
-      </section>
+      )}
 
-      <section className="panel" aria-labelledby="sections-heading" data-tour="sections">
-        <h2 id="sections-heading">Sections</h2>
-        <p className="muted">
-          Each section is written once. Use “Play again” to repeat it in the song order.
-        </p>
-        <ul className="sections">
-          {song.sections.map((s) => (
-            <li key={s.id}>
+      {step === 'record' && (
+        <RecordStep
+          sections={song.sections}
+          sectionId={activeId}
+          onSectionChange={setActiveId}
+          take={take}
+          onTake={(rec: Recording) => activeId && keepTake(activeId, { rec, startAt: null })}
+          onNext={() => goTo('tempo')}
+          onSkip={() => goTo('melody')}
+        />
+      )}
+
+      {step === 'tempo' && take && (
+        <TempoStep key={activeId} take={take} meta={song.meta} onApply={applyBeat} onBack={() => goTo('record')} />
+      )}
+
+      {step === 'details' && (
+        <section className="panel" aria-labelledby="details-heading" data-tour="details">
+          <h2 id="details-heading">Step 4: Key and details</h2>
+          <p className="muted">The app guesses the key from your tune. Change anything here if you like; the genre sets the style of the backing band.</p>
+          <div className="fields">
+            <label>
+              Tempo (beats per minute)
               <input
-                aria-label="Section name"
-                value={s.name}
-                onChange={(e) => setSong(updateSection(song, s.id, { name: e.target.value }))}
+                type="number"
+                min={20}
+                max={400}
+                value={song.meta.tempo}
+                onChange={(e) => {
+                  const tempo = Number(e.target.value);
+                  if (tempo >= 20 && tempo <= 400) setSong(updateMeta(song, { tempo }));
+                }}
               />
+            </label>
+            <label>
+              Key
               <select
-                aria-label="Section type"
-                value={s.type}
-                onChange={(e) =>
-                  setSong(updateSection(song, s.id, { type: e.target.value as SectionType }))
+                value={song.meta.key}
+                onChange={(e) => setSong(updateMeta(song, { key: e.target.value }))}
+              >
+                <option value="">Not chosen yet</option>
+                {KEYS.map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Time signature
+              <select
+                value={song.meta.timeSignature.join('/')}
+                onChange={(e) => {
+                  const [a, b] = e.target.value.split('/').map(Number);
+                  setSong(updateMeta(song, { timeSignature: [a, b] }));
+                }}
+              >
+                {['4/4', '3/4', '6/8', '2/4', '12/8'].map((ts) => (
+                  <option key={ts}>{ts}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Genre
+              <select
+                value={song.meta.genre}
+                onChange={(e) => setSong(updateMeta(song, { genre: e.target.value }))}
+              >
+                {['pop', 'rock', 'folk', 'singer-songwriter'].map((g) => (
+                  <option key={g}>{g}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="toolbar">
+            <button
+              onClick={() => {
+                const guesses = guessKey(song.sections.flatMap((s) => s.melody));
+                if (guesses.length === 0) {
+                  setKeyNote('Add some melody notes first, then the app can guess the key from them.');
+                  return;
                 }
+                setSong(updateMeta(song, { key: guesses[0].name }));
+                setKeyNote(
+                  `Your melody sounds most like ${guesses[0].name}. Other close fits: ${guesses[1].name}, ${guesses[2].name}. Undo goes back.`,
+                );
+              }}
+            >
+              Guess key from melody
+            </button>
+            {keyNote && (
+              <span className="muted" role="status">
+                {keyNote}
+              </span>
+            )}
+          </div>
+        </section>
+      )}
+
+      {step === 'song' && (
+        <>
+          <section className="panel" aria-labelledby="sections-heading" data-tour="sections">
+            <h2 id="sections-heading">Step 7: Song shape</h2>
+            <p className="muted">
+              Each section is written once. Use “Play again” to repeat it in the song order.
+            </p>
+            <ul className="sections">
+              {song.sections.map((s) => (
+                <li key={s.id}>
+                  <input
+                    aria-label="Section name"
+                    value={s.name}
+                    onChange={(e) => setSong(updateSection(song, s.id, { name: e.target.value }))}
+                  />
+                  <select
+                    aria-label="Section type"
+                    value={s.type}
+                    onChange={(e) =>
+                      setSong(updateSection(song, s.id, { type: e.target.value as SectionType }))
+                    }
+                  >
+                    {SECTION_TYPES.map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                  <label className="inline">
+                    Bars
+                    <input
+                      type="number"
+                      min={1}
+                      max={256}
+                      value={s.bars}
+                      onChange={(e) => {
+                        const bars = Number(e.target.value);
+                        if (Number.isInteger(bars) && bars >= 1 && bars <= 256) {
+                          // Shortening a section drops notes past its new end.
+                          const length = sectionLength({ bars }, song.meta);
+                          setSong(updateSection(song, s.id, {
+                              bars,
+                              melody: trimToLength(s.melody, length),
+                              chords: trimToLength(s.chords, length),
+                            }));
+                        }
+                      }}
+                    />
+                  </label>
+                  <button
+                    onClick={() => {
+                      setActiveId(s.id);
+                      goTo('melody');
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button onClick={() => setSong(appendToForm(song, s.id))}>Play again</button>
+                  <button
+                    disabled={s.locked}
+                    title={s.locked ? 'Unlock the section to change it' : 'Make a melody and chords from the rest of the song'}
+                    onClick={() => suggestIdeas(s.id)}
+                  >
+                    {ideaSeeds[s.id] ? 'Suggest again' : 'Suggest ideas'}
+                  </button>
+                  <label className="inline" title="A locked section is never changed by suggestions">
+                    <input
+                      type="checkbox"
+                      checked={s.locked}
+                      onChange={(e) => setSong(updateSection(song, s.id, { locked: e.target.checked }))}
+                    />
+                    Lock
+                  </label>
+                  <button
+                    className="quiet"
+                    aria-label={`Remove ${s.name}`}
+                    onClick={() => setSong(removeSection(song, s.id))}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="add-section">
+              <select
+                aria-label="New section type"
+                value={newType}
+                onChange={(e) => setNewType(e.target.value as SectionType)}
               >
                 {SECTION_TYPES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
+              <button onClick={() => setSong(addSection(song, newType))}>Add section</button>
+            </div>
+            {ideaNote && (
+              <p className="typing-help" role="status">
+                {ideaNote}
+              </p>
+            )}
+          </section>
+
+          <section className="panel" aria-labelledby="form-heading" data-tour="form">
+            <h2 id="form-heading">Song order</h2>
+            <p className="muted">
+              {song.form.length} parts, {totalBars(song)} bars in total.
+            </p>
+            <div className="toolbar">
               <label className="inline">
-                Bars
-                <input
-                  type="number"
-                  min={1}
-                  max={256}
-                  value={s.bars}
-                  onChange={(e) => {
-                    const bars = Number(e.target.value);
-                    if (Number.isInteger(bars) && bars >= 1 && bars <= 256) {
-                      // Shortening a section drops notes past its new end.
-                      const length = sectionLength({ bars }, song.meta);
-                      setSong(updateSection(song, s.id, {
-                          bars,
-                          melody: trimToLength(s.melody, length),
-                          chords: trimToLength(s.chords, length),
-                        }));
-                    }
-                  }}
-                />
+                Song form
+                <select value={templateIndex} onChange={(e) => setTemplateIndex(Number(e.target.value))}>
+                  {FORM_TEMPLATES.map((t, i) => (
+                    <option key={t.name} value={i}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <button
-                className={s.id === activeId ? 'primary' : ''}
-                aria-pressed={s.id === activeId}
-                onClick={() => setActiveId(s.id)}
-              >
-                {s.id === activeId ? 'Editing' : 'Edit'}
-              </button>
-              <button onClick={() => setSong(appendToForm(song, s.id))}>Play again</button>
-              <button
-                disabled={s.locked}
-                title={s.locked ? 'Unlock the section to change it' : 'Make a melody and chords from the rest of the song'}
-                onClick={() => suggestIdeas(s.id)}
-              >
-                {ideaSeeds[s.id] ? 'Suggest again' : 'Suggest ideas'}
-              </button>
-              <label className="inline" title="A locked section is never changed by suggestions">
-                <input
-                  type="checkbox"
-                  checked={s.locked}
-                  onChange={(e) => setSong(updateSection(song, s.id, { locked: e.target.checked }))}
-                />
-                Lock
-              </label>
-              <button
-                className="quiet"
-                aria-label={`Remove ${s.name}`}
-                onClick={() => setSong(removeSection(song, s.id))}
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="add-section">
-          <select
-            aria-label="New section type"
-            value={newType}
-            onChange={(e) => setNewType(e.target.value as SectionType)}
-          >
-            {SECTION_TYPES.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-          <button onClick={() => setSong(addSection(song, newType))}>Add section</button>
-        </div>
-        {ideaNote && (
-          <p className="typing-help" role="status">
-            {ideaNote}
-          </p>
-        )}
-      </section>
-
-      <section className="panel" aria-labelledby="form-heading" data-tour="form">
-        <h2 id="form-heading">Song order</h2>
-        <p className="muted">
-          {song.form.length} parts, {totalBars(song)} bars in total.
-        </p>
-        <div className="toolbar">
-          <label className="inline">
-            Song form
-            <select value={templateIndex} onChange={(e) => setTemplateIndex(Number(e.target.value))}>
-              {FORM_TEMPLATES.map((t, i) => (
-                <option key={t.name} value={i}>
-                  {t.name}
-                </option>
+              <button onClick={() => setSong(applyFormTemplate(song, FORM_TEMPLATES[templateIndex]))}>Use this form</button>
+            </div>
+            <ol className="form">
+              {song.form.map((id, i) => (
+                <li key={`${id}-${i}`}>
+                  <span>{sectionName(id)}</span>
+                  <button
+                    className="quiet"
+                    aria-label="Move earlier"
+                    disabled={i === 0}
+                    onClick={() => setSong(moveInForm(song, i, -1))}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    className="quiet"
+                    aria-label="Move later"
+                    disabled={i === song.form.length - 1}
+                    onClick={() => setSong(moveInForm(song, i, 1))}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    className="quiet"
+                    aria-label="Remove from song order"
+                    onClick={() => setSong(removeFromForm(song, i))}
+                  >
+                    ✕
+                  </button>
+                </li>
               ))}
-            </select>
-          </label>
-          <button onClick={() => setSong(applyFormTemplate(song, FORM_TEMPLATES[templateIndex]))}>Use this form</button>
-        </div>
-        <ol className="form">
-          {song.form.map((id, i) => (
-            <li key={`${id}-${i}`}>
-              <span>{sectionName(id)}</span>
-              <button
-                className="quiet"
-                aria-label="Move earlier"
-                disabled={i === 0}
-                onClick={() => setSong(moveInForm(song, i, -1))}
-              >
-                ↑
-              </button>
-              <button
-                className="quiet"
-                aria-label="Move later"
-                disabled={i === song.form.length - 1}
-                onClick={() => setSong(moveInForm(song, i, 1))}
-              >
-                ↓
-              </button>
-              <button
-                className="quiet"
-                aria-label="Remove from song order"
-                onClick={() => setSong(removeFromForm(song, i))}
-              >
-                ✕
-              </button>
-            </li>
-          ))}
-        </ol>
-        <SongPlayer song={song} />
-      </section>
-
-      {active ? (
-        <>
-          <MelodyEditor
-            section={active}
-            meta={song.meta}
-            onChangeNotes={(melody) => setHistory((h) => record(h, updateSection(h.present, active.id, { melody })))}
-          />
-          <ChordEditor
-            section={active}
-            meta={song.meta}
-            onChangeChords={(chords) => setHistory((h) => record(h, updateSection(h.present, active.id, { chords })))}
-          />
+            </ol>
+            <SongPlayer song={song} />
+          </section>
         </>
-      ) : (
+      )}
+
+      {!active && (step === 'melody' || step === 'chords' || step === 'lyrics') && (
         <section className="panel coming-soon">
-          <p className="muted">Pick a section above and choose “Edit”.</p>
+          <p className="muted">This song has no parts yet. Add one in step 7.</p>
         </section>
       )}
 
-      {active && (
+      {active && step === 'melody' && (
+        <MelodyEditor
+          key={active.id}
+          section={active}
+          meta={song.meta}
+          take={take}
+          notice={melodyNotice}
+          onTake={(t) => keepTake(active.id, t)}
+          onRecordStep={() => goTo('record')}
+          onChangeNotes={(melody) => setHistory((h) => record(h, updateSection(h.present, active.id, { melody })))}
+        />
+      )}
+
+      {active && step === 'chords' && (
+        <ChordEditor
+          section={active}
+          meta={song.meta}
+          onChangeChords={(chords) => setHistory((h) => record(h, updateSection(h.present, active.id, { chords })))}
+        />
+      )}
+
+      {active && step === 'lyrics' && (
         <LyricsEditor
           section={active}
           meta={song.meta}
@@ -449,6 +591,22 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           onChangeNotes={(melody) => setHistory((h) => record(h, updateSection(h.present, active.id, { melody })))}
         />
       )}
+
+      {step !== 'record' && step !== 'tempo' && (
+        <div className="toolbar step-nav">
+          {stepIndex > 0 && (
+            <button className="quiet" onClick={() => goTo(STEPS[stepIndex - 1].id === 'tempo' && !take ? 'record' : STEPS[stepIndex - 1].id)}>
+              ← Back
+            </button>
+          )}
+          {stepIndex < STEPS.length - 1 && (
+            <button className="primary" onClick={() => goTo(STEPS[stepIndex + 1].id)}>
+              Next: {STEPS[stepIndex + 1].label} →
+            </button>
+          )}
+        </div>
+      )}
+
     </main>
   );
 }

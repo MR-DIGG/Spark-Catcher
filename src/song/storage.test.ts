@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createSong } from './model';
-import { deleteSong, listSongs, loadSong, resetStorageForTests, saveSong } from './storage';
+import { deleteSong, listSongs, loadRecordings, loadSong, resetStorageForTests, saveRecording, saveSong } from './storage';
 
 beforeEach(resetStorageForTests);
 
@@ -27,5 +27,17 @@ describe('browser storage', () => {
     await deleteSong(song.id);
     expect(await loadSong(song.id)).toBeUndefined();
     expect(await listSongs()).toEqual([]);
+  });
+
+  it('keeps recordings with a song, and deletes them with it', async () => {
+    const song = await saveSong(createSong());
+    const sectionId = song.sections[0].id;
+    await saveRecording({ sectionId, songId: song.id, samples: new Float32Array([0.1, 0.2]), sampleRate: 16000, startAt: 0.5 });
+    const [rec] = await loadRecordings(song.id);
+    expect(rec.sectionId).toBe(sectionId);
+    expect(rec.startAt).toBe(0.5);
+    expect(Array.from(rec.samples)).toEqual([Math.fround(0.1), Math.fround(0.2)]);
+    await deleteSong(song.id);
+    expect(await loadRecordings(song.id)).toEqual([]);
   });
 });
