@@ -334,7 +334,7 @@ label.inline {
 .piano-roll .key-label {
   font-size: 10px;
   text-anchor: end;
-  fill: #555;
+  fill: #4a4a46;
   pointer-events: none;
 }
 .piano-roll .key.black + .key-label {
@@ -452,4 +452,14 @@ button.danger {
   background: var(--danger);
   border-color: var(--danger);
   color: var(--bg);
+}
+
+.library-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.theme-toggle {
+  white-space: nowrap;
 }

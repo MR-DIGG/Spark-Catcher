@@ -3,6 +3,7 @@ import { SECTION_TYPES, type SectionType, type Song } from '../song/model';
 import { record, redo, startHistory, undo } from '../song/history';
 import { sectionLength, trimToLength } from '../song/melody';
 import { MelodyEditor } from './MelodyEditor';
+import { ThemeToggle } from './ThemeToggle';
 import { ChordEditor } from './ChordEditor';
 import { downloadMidi } from '../song/midi';
 import {
@@ -118,6 +119,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         </button>
         <button onClick={() => downloadSong(song)}>Download song file</button>
         <button onClick={() => downloadMidi(song, fileBaseFor(song))}>Export MIDI</button>
+        <ThemeToggle />
       </header>
 
       <section className="panel" aria-labelledby="details-heading">
