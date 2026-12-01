@@ -11,6 +11,7 @@ import { songToChordPro } from '../song/chordpro';
 import { saveFile } from '../song/save';
 import { LeadSheet } from './LeadSheet';
 import { LyricsEditor } from './LyricsEditor';
+import { applyFormTemplate, FORM_TEMPLATES, suggestSection } from '../song/form';
 import {
   addSection,
   appendToForm,
@@ -42,6 +43,20 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
   const [fileError, setFileError] = useState<string | null>(null);
   const [keyNote, setKeyNote] = useState<string | null>(null);
   const [showSheet, setShowSheet] = useState(false);
+  const [templateIndex, setTemplateIndex] = useState(0);
+  const [ideaSeeds, setIdeaSeeds] = useState<Record<string, number>>({});
+  const [ideaNote, setIdeaNote] = useState<string | null>(null);
+
+  function suggestIdeas(id: string) {
+    const seed = (ideaSeeds[id] ?? 0) + 1;
+    setIdeaSeeds({ ...ideaSeeds, [id]: seed });
+    const idea = suggestSection(song, id, seed);
+    if (!idea) return;
+    setSong(updateSection(song, id, { melody: idea.melody, chords: idea.chords }));
+    const name = song.sections.find((s) => s.id === id)?.name ?? 'section';
+    setIdeaNote(`${name}: ${idea.description} Press “Suggest ideas” again for another idea, or Undo to go back.`);
+    setActiveId(id);
+  }
   function saving(p: Promise<void>) {
     setFileError(null);
     p.catch((e: unknown) => setFileError(e instanceof Error ? e.message : String(e)));
@@ -297,6 +312,21 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
               </button>
               <button onClick={() => setSong(appendToForm(song, s.id))}>Play again</button>
               <button
+                disabled={s.locked}
+                title={s.locked ? 'Unlock the section to change it' : 'Make a melody and chords from the rest of the song'}
+                onClick={() => suggestIdeas(s.id)}
+              >
+                {ideaSeeds[s.id] ? 'Suggest again' : 'Suggest ideas'}
+              </button>
+              <label className="inline" title="A locked section is never changed by suggestions">
+                <input
+                  type="checkbox"
+                  checked={s.locked}
+                  onChange={(e) => setSong(updateSection(song, s.id, { locked: e.target.checked }))}
+                />
+                Lock
+              </label>
+              <button
                 className="quiet"
                 aria-label={`Remove ${s.name}`}
                 onClick={() => setSong(removeSection(song, s.id))}
@@ -318,6 +348,11 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           </select>
           <button onClick={() => setSong(addSection(song, newType))}>Add section</button>
         </div>
+        {ideaNote && (
+          <p className="typing-help" role="status">
+            {ideaNote}
+          </p>
+        )}
       </section>
 
       <section className="panel" aria-labelledby="form-heading">
@@ -325,6 +360,19 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         <p className="muted">
           {song.form.length} parts, {totalBars(song)} bars in total.
         </p>
+        <div className="toolbar">
+          <label className="inline">
+            Song form
+            <select value={templateIndex} onChange={(e) => setTemplateIndex(Number(e.target.value))}>
+              {FORM_TEMPLATES.map((t, i) => (
+                <option key={t.name} value={i}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button onClick={() => setSong(applyFormTemplate(song, FORM_TEMPLATES[templateIndex]))}>Use this form</button>
+        </div>
         <ol className="form">
           {song.form.map((id, i) => (
             <li key={`${id}-${i}`}>
