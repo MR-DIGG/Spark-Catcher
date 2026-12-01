@@ -15,8 +15,20 @@ let tonePromise: Promise<ToneModule> | null = null;
 let synth: import('tone').PolySynth | null = null;
 let stopTimer: ReturnType<typeof setTimeout> | null = null;
 
+let nativeContext: AudioContext | null = null;
+
 async function ready(): Promise<{ Tone: ToneModule; synth: import('tone').PolySynth }> {
-  tonePromise ??= import('tone');
+  if (!tonePromise) {
+    tonePromise = import('tone').then((Tone) => {
+      // Tone.js normally wraps the browser's audio system in its own layer,
+      // which cannot record from the microphone. Giving it the browser's own
+      // audio context lets playback and recording share one clock, so the
+      // count-in clicks and the recording line up exactly.
+      nativeContext = new AudioContext({ latencyHint: 'interactive' });
+      Tone.setContext(nativeContext);
+      return Tone;
+    });
+  }
   const Tone = await tonePromise;
   await Tone.start();
   if (!synth) {
@@ -84,11 +96,22 @@ export async function playNotes(
 
 let clickSynth: import('tone').MembraneSynth | null = null;
 
+/** The browser audio context that all sound goes through, started and ready. */
+export async function audioContext(): Promise<AudioContext> {
+  await ready();
+  return nativeContext!;
+}
+
 /**
  * Plays a click on every beat for `bars` bars, louder on the first beat of
- * each bar. Returns how many seconds from now the first click sounds.
+ * each bar. Returns how many seconds from now the first click sounds, and
+ * the audio context time when it sounds.
  */
-export async function playClicks(bars: number, beatsPerBar: number, tempo: number): Promise<number> {
+export async function playClicks(
+  bars: number,
+  beatsPerBar: number,
+  tempo: number,
+): Promise<{ lead: number; at: number }> {
   const { Tone } = await ready();
   clickSynth ??= new Tone.MembraneSynth({ octaves: 2, pitchDecay: 0.01 }).toDestination();
   const lead = 0.1;
@@ -98,7 +121,7 @@ export async function playClicks(bars: number, beatsPerBar: number, tempo: numbe
     const accent = i % beatsPerBar === 0;
     clickSynth.triggerAttackRelease(accent ? 'C6' : 'G5', 0.03, start + i * beat, accent ? 0.9 : 0.5);
   }
-  return lead;
+  return { lead, at: start };
 }
 
 /** Stops playback and silences any sounding notes. */

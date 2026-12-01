@@ -8,6 +8,16 @@ import { OCTAVE_DOWN_KEY, OCTAVE_UP_KEY, pitchForKey } from '../music/keyboard';
 import { playClicks, playNotes, previewPitch, stopPlayback } from '../audio/player';
 import { listenToMidi, type MidiStatus } from '../audio/midiInput';
 import { tapsToNotes, type Tap } from '../song/tap';
+import {
+  decodeAudioFile,
+  playRecording,
+  startRecording,
+  stopRecordingPlayback,
+  type ActiveRecording,
+  type Recording,
+} from '../audio/recorder';
+import { trackPitch } from '../audio/pitch';
+import { transcribe, type TranscribeResult } from '../song/transcribe';
 import { PianoRoll } from './PianoRoll';
 
 const NOTE_LENGTHS = [
@@ -38,6 +48,14 @@ export function MelodyEditor({
   const [loopBar, setLoopBar] = useState<number | null>(null);
   const [midi, setMidi] = useState<MidiStatus | null>(null);
   const [tapState, setTapState] = useState<'off' | 'countin' | 'recording'>('off');
+  const [singState, setSingState] = useState<'off' | 'countin' | 'recording' | 'working'>('off');
+  const [singClicks, setSingClicks] = useState(false);
+  const [singMessage, setSingMessage] = useState<string | null>(null);
+  const [heard, setHeard] = useState<{ rec: Recording; startAt: number } | null>(null);
+  const [heardSpeed, setHeardSpeed] = useState(1);
+  const recorder = useRef<ActiveRecording | null>(null);
+  /** Audio context time of bar 1 (just after the count-in) while singing. */
+  const singStart = useRef(0);
   const frame = useRef<number | null>(null);
   /** Bumped on every stop, so a loop or tap session that was stopped ends quietly. */
   const run = useRef(0);
@@ -65,6 +83,10 @@ export function MelodyEditor({
     tapTimers.current = [];
     setPlayhead(null);
     setTapState('off');
+    stopRecordingPlayback();
+    recorder.current?.cancel();
+    recorder.current = null;
+    setSingState((s) => (s === 'working' ? s : 'off'));
   }
 
   /** Moves the playhead from `fromTick`, starting `delayMs` from now, for `ticks` ticks. */
@@ -116,7 +138,7 @@ export function MelodyEditor({
     taps.current = [];
     const beats = meta.timeSignature[0];
     const barSeconds = barTicks / ticksPerSecond;
-    const lead = await playClicks(section.bars + 1, beats, meta.tempo);
+    const { lead } = await playClicks(section.bars + 1, beats, meta.tempo);
     if (me !== run.current) return;
     const startMs = (lead + barSeconds) * 1000;
     tapStart.current = performance.now() + startMs;
@@ -135,6 +157,94 @@ export function MelodyEditor({
     const notes = tapsToNotes(taps.current, meta.tempo, grid, length, pitch);
     stop();
     if (notes.length) onChangeNotes(notes);
+  }
+
+  /** Sing it: one bar of count-in clicks, then record the section and turn the singing into notes. */
+  async function startSinging() {
+    stop();
+    setSingMessage(null);
+    const me = run.current;
+    let active: ActiveRecording;
+    try {
+      active = await startRecording();
+    } catch (e) {
+      setSingMessage(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    if (me !== run.current) {
+      active.cancel();
+      return;
+    }
+    recorder.current = active;
+    const beats = meta.timeSignature[0];
+    const barSeconds = barTicks / ticksPerSecond;
+    const { lead, at } = await playClicks(singClicks ? section.bars + 1 : 1, beats, meta.tempo);
+    if (me !== run.current) return;
+    singStart.current = at + barSeconds;
+    const startMs = (lead + barSeconds) * 1000;
+    setSingState('countin');
+    tapTimers.current.push(setTimeout(() => setSingState('recording'), startMs));
+    tapTimers.current.push(setTimeout(() => void finishSinging(), startMs + (length / ticksPerSecond) * 1000 + 300));
+    animatePlayhead(0, length, startMs);
+  }
+
+  async function finishSinging() {
+    const active = recorder.current;
+    if (!active) return;
+    recorder.current = null;
+    const first = active.startTime();
+    stop();
+    setSingState('working');
+    const rec = await active.stop();
+    await analyse(rec, first === null ? null : singStart.current - first);
+  }
+
+  async function openRecording(file: File) {
+    stop();
+    setSingMessage(null);
+    setSingState('working');
+    try {
+      await analyse(await decodeAudioFile(file), null);
+    } catch (e) {
+      setSingState('off');
+      setSingMessage(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  /** Turns a recording into notes and puts them in this section. */
+  async function analyse(rec: Recording, startAt: number | null) {
+    // Let the page show "Listening…" before the work starts.
+    await new Promise((r) => setTimeout(r, 20));
+    const result = transcribe(trackPitch(rec.samples, rec.sampleRate), {
+      tempo: meta.tempo,
+      startAt,
+      grid,
+      length,
+    });
+    setHeard({ rec, startAt: result.startAt });
+    setSingState('off');
+    setSingMessage(describeResult(result));
+    if (result.notes.length) onChangeNotes(result.notes);
+  }
+
+  function playHeard() {
+    if (!heard) return;
+    stop();
+    const me = run.current;
+    void playRecording(heard.rec, heard.startAt, heardSpeed, () => {
+      if (me === run.current) setPlayhead(null);
+    });
+    // The playhead follows the recording, slowed down to match.
+    const ticks = Math.min(length, ((heard.rec.samples.length / heard.rec.sampleRate - heard.startAt) * ticksPerSecond));
+    const started = performance.now() + 20;
+    const step = () => {
+      if (me !== run.current) return;
+      const elapsed = ((performance.now() - started) / 1000) * ticksPerSecond * heardSpeed;
+      if (elapsed >= ticks) return setPlayhead(null);
+      setPlayhead(Math.max(0, elapsed));
+      frame.current = requestAnimationFrame(step);
+    };
+    step();
   }
 
   // During tap rhythm, Space down starts a note and Space up ends it.
@@ -226,12 +336,16 @@ export function MelodyEditor({
     <section className="panel" aria-labelledby="melody-heading">
       <h2 id="melody-heading">Melody: {section.name}</h2>
       <div className="toolbar">
-        {playhead === null && tapState === 'off' ? (
+        {playhead === null && tapState === 'off' && singState === 'off' ? (
           <button className="primary" onClick={play}>
             ▶ Play
           </button>
         ) : (
-          <button className="primary" onClick={tapState === 'off' ? stop : finishTapping}>
+          <button
+            className="primary"
+            disabled={singState === 'working'}
+            onClick={tapState !== 'off' ? finishTapping : singState === 'recording' ? () => void finishSinging() : stop}
+          >
             ■ Stop
           </button>
         )}
@@ -288,6 +402,56 @@ export function MelodyEditor({
           ⏺ Tap rhythm
         </button>
       </div>
+      <div className="toolbar">
+        <button disabled={singState !== 'off' || tapState !== 'off'} onClick={() => void startSinging()}>
+          🎤 Sing it
+        </button>
+        <label className="inline" title="Use headphones, or the clicks are recorded too">
+          <input type="checkbox" checked={singClicks} onChange={(e) => setSingClicks(e.target.checked)} />
+          Click while I sing (headphones)
+        </label>
+        <label className={`button${singState !== 'off' ? ' disabled' : ''}`}>
+          📂 Open recording…
+          <input
+            type="file"
+            accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg"
+            hidden
+            disabled={singState !== 'off'}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void openRecording(file);
+              e.target.value = '';
+            }}
+          />
+        </label>
+        {heard && (
+          <>
+            <button disabled={singState !== 'off'} onClick={playHeard}>
+              🔊 Hear recording
+            </button>
+            <label className="inline">
+              Speed
+              <select value={heardSpeed} onChange={(e) => setHeardSpeed(Number(e.target.value))}>
+                <option value={1}>Normal</option>
+                <option value={0.75}>3/4</option>
+                <option value={0.5}>Half</option>
+              </select>
+            </label>
+          </>
+        )}
+      </div>
+      {singState !== 'off' && (
+        <p className="typing-help" role="status">
+          {singState === 'countin' && 'Get ready: one bar of clicks, then sing or hum the melody of this section.'}
+          {singState === 'recording' && 'Listening… sing or hum the melody. Press Stop when you are done.'}
+          {singState === 'working' && 'Working out the notes…'}
+        </p>
+      )}
+      {singState === 'off' && singMessage && (
+        <p className="typing-help" role="status">
+          {singMessage}
+        </p>
+      )}
       {tapState !== 'off' && (
         <p className="typing-help" role="status">
           {tapState === 'countin'
@@ -334,4 +498,26 @@ export function MelodyEditor({
       </p>
     </section>
   );
+}
+
+function describeResult(r: TranscribeResult): string {
+  if (r.notes.length === 0) {
+    return r.heard === 0
+      ? 'No notes were heard. Sing a little louder or closer to the microphone, and hum on "da" or "la" so each note starts clearly.'
+      : 'Notes were heard, but none fell inside this section. Check the song tempo and try again.';
+  }
+  const parts = [`Heard ${r.notes.length} note${r.notes.length === 1 ? '' : 's'}.`];
+  if (Math.abs(r.tuningCents) >= 10) {
+    parts.push(
+      `You sang about ${Math.abs(r.tuningCents)} cents ${r.tuningCents < 0 ? 'flat' : 'sharp'} overall (100 cents is a semitone); the notes were corrected for that.`,
+    );
+  }
+  const unsure = r.notes.filter((n) => n.unsure).length;
+  if (unsure) {
+    parts.push(
+      `${unsure} note${unsure === 1 ? ' is' : 's are'} shown in pink because the app is not sure about ${unsure === 1 ? 'it' : 'them'}: listen, then drag to fix, or select and press Enter if right.`,
+    );
+  }
+  parts.push('This replaced the melody of this section; Undo brings the old one back.');
+  return parts.join(' ');
 }

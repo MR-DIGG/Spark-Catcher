@@ -55,6 +55,13 @@ interface Drag {
  * Click an empty spot to add a note, drag a note to move it, drag its right
  * edge to change its length, double-click or press Delete to remove it.
  */
+/** A note the user has moved or checked is no longer marked unsure. */
+function confirmed(note: Note): Note {
+  if (!note.unsure) return note;
+  const { unsure: _unsure, ...rest } = note;
+  return rest;
+}
+
 export function PianoRoll(props: PianoRollProps) {
   const { notes, lengthTicks, ticksPerBar, beatTicks, grid, noteLength, musicKey, scaleLock } = props;
   const [draft, setDraft] = useState<Note[] | null>(null);
@@ -173,7 +180,7 @@ export function PianoRoll(props: PianoRollProps) {
       // Dropping a note exactly onto another replaces that other note.
       const result = addNote(
         draft.filter((_, i) => i !== d.index),
-        draft[d.index],
+        confirmed(draft[d.index]),
       );
       props.onCommit(result.notes);
       setSelected(result.index);
@@ -201,13 +208,16 @@ export function PianoRoll(props: PianoRollProps) {
       next = { ...note, pitch: rows[row] };
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       next = { ...note, tick: note.tick + (e.key === 'ArrowLeft' ? -grid : grid) };
+    } else if (e.key === 'Enter' && note.unsure) {
+      // Enter marks a note the app was unsure about as checked.
+      next = { ...note };
     } else if (e.key === 'Escape') {
       setSelected(null);
       return;
     }
     if (!next) return;
     e.preventDefault();
-    next = fitNote(next, lengthTicks, grid);
+    next = confirmed(fitNote(next, lengthTicks, grid));
     if (next.pitch !== note.pitch) props.onPreview(next.pitch);
     const list = sortNotes(notes.map((n, i) => (i === selected ? next! : n)));
     props.onCommit(list);
@@ -284,13 +294,13 @@ export function PianoRoll(props: PianoRollProps) {
             return (
               <rect
                 key={i}
-                className={`note${i === selected ? ' selected' : ''}${outOfKey ? ' out-of-key' : ''}`}
+                className={`note${i === selected ? ' selected' : ''}${outOfKey ? ' out-of-key' : ''}${n.unsure ? ' unsure' : ''}`}
                 x={n.tick * PX_PER_TICK + 0.5}
                 y={rowOf(n.pitch) * ROW_HEIGHT + 1}
                 width={Math.max(4, n.dur * PX_PER_TICK - 1)}
                 height={ROW_HEIGHT - 2}
                 rx={3}
-                aria-label={`Note ${pitchName(n.pitch, flats)}${outOfKey ? ' (out of key)' : ''}`}
+                aria-label={`Note ${pitchName(n.pitch, flats)}${outOfKey ? ' (out of key)' : ''}${n.unsure ? ' (unsure)' : ''}`}
                 onPointerDown={(e) => onNotePointerDown(e, i)}
                 onDoubleClick={() => remove(i)}
               />
