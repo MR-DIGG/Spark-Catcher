@@ -18,7 +18,7 @@ only speed that up.
 - Saves automatically in the browser, and can download and re-open a song file
   (`.musicality.json`) as a backup.
 
-**Milestone 1 (in progress)** — writing a song by hand:
+**Milestone 1** — writing a song by hand:
 
 - Melody editor (piano roll): click to add notes, drag to move, drag the right edge to
   lengthen, double-click or Delete to remove, arrow keys to nudge.
@@ -31,7 +31,10 @@ only speed that up.
   played along with the melody.
 - MIDI export of the whole song, melody and chords on separate tracks.
 
-Still to come in M1: MIDI-keyboard entry, tap rhythm, and looping a bar.
+- Play notes in from a plugged-in MIDI keyboard (Chrome, Edge, Firefox).
+- Tap rhythm: tap a section's rhythm on the Space bar along with a click, then set
+  each note's pitch.
+- Loop one bar while editing, hearing changes on each repeat.
 
 ## Running it
 
