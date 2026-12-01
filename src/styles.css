@@ -95,7 +95,8 @@ button:hover:not(:disabled),
 .button:hover {
   border-color: var(--accent);
 }
-button:disabled {
+button:disabled,
+.button.disabled {
   opacity: 0.4;
   cursor: default;
 }
@@ -261,6 +262,7 @@ label.inline {
   --grid-beat: #d6d6ce;
   --grid-bar: #9e9e95;
   --note: #3b5bdb;
+  --unsure: #c2255c;
   --note-selected: #f08c00;
   --key-white: #ffffff;
   --key-black: #3a3a37;
@@ -274,6 +276,7 @@ label.inline {
     --grid-beat: #3a3a37;
     --grid-bar: #6b6b66;
     --note: #748ffc;
+    --unsure: #f06595;
     --note-selected: #ffa94d;
     --key-white: #d9d9d4;
     --key-black: #3a3a37;
@@ -287,6 +290,7 @@ label.inline {
   --grid-beat: #3a3a37;
   --grid-bar: #6b6b66;
   --note: #748ffc;
+  --unsure: #f06595;
   --note-selected: #ffa94d;
   --key-white: #d9d9d4;
   --key-black: #3a3a37;
@@ -374,6 +378,9 @@ label.inline {
 }
 .piano-roll .note.selected {
   fill: var(--note-selected);
+}
+.piano-roll .note.unsure {
+  fill: var(--unsure);
 }
 .piano-roll .note.out-of-key {
   stroke: var(--danger);

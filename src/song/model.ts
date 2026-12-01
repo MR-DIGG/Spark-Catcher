@@ -31,6 +31,8 @@ export interface Note {
   pitch: number;
   /** The lyric syllable sung on this note, if any. */
   syllable?: string;
+  /** Set on notes the app heard in a recording but is not sure about, so they can be checked. */
+  unsure?: boolean;
 }
 
 export interface Chord {
@@ -172,6 +174,7 @@ function parseNote(v: unknown, path: string): Note {
     pitch: int(o.pitch, `${path}.pitch`, 0, 127),
   };
   if (o.syllable !== undefined) note.syllable = str(o.syllable, `${path}.syllable`);
+  if (o.unsure !== undefined && bool(o.unsure, `${path}.unsure`)) note.unsure = true;
   return note;
 }
 
