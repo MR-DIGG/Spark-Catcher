@@ -88,7 +88,7 @@ export function LyricsEditor({
   }
 
   return (
-    <section className="panel" aria-labelledby="lyrics-heading">
+    <section className="panel" aria-labelledby="lyrics-heading" data-tour="lyrics">
       <h2 id="lyrics-heading">Lyrics: {section.name}</h2>
       <p className="muted hint">
         One line per line of the song. Syllables are split for you; type a hyphen to split a word yourself

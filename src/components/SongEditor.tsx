@@ -13,6 +13,7 @@ import { LeadSheet } from './LeadSheet';
 import { LyricsEditor } from './LyricsEditor';
 import { SongPlayer } from './SongPlayer';
 import { Feedback } from './Feedback';
+import { OPEN_TOUR_EVENT } from '../tour/steps';
 import { applyFormTemplate, FORM_TEMPLATES, suggestSection } from '../song/form';
 import {
   addSection,
@@ -114,7 +115,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
 
   return (
     <main className="editor">
-      <header className="editor-header">
+      <header className="editor-header" data-tour="header">
         <button className="quiet" onClick={closeEditor}>
           ← All songs
         </button>
@@ -177,6 +178,9 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         <button className="quiet" aria-pressed={showFeedback} onClick={() => setShowFeedback(!showFeedback)}>
           Send feedback
         </button>
+        <button className="quiet" onClick={() => window.dispatchEvent(new Event(OPEN_TOUR_EVENT))}>
+          Tutorial
+        </button>
         <ThemeToggle />
       </header>
       {fileError && (
@@ -192,7 +196,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         />
       )}
 
-      <section className="panel" aria-labelledby="details-heading">
+      <section className="panel" aria-labelledby="details-heading" data-tour="details">
         <h2 id="details-heading">Song details</h2>
         <div className="fields">
           <label>
@@ -270,7 +274,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         </div>
       </section>
 
-      <section className="panel" aria-labelledby="sections-heading">
+      <section className="panel" aria-labelledby="sections-heading" data-tour="sections">
         <h2 id="sections-heading">Sections</h2>
         <p className="muted">
           Each section is written once. Use “Play again” to repeat it in the song order.
@@ -367,7 +371,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         )}
       </section>
 
-      <section className="panel" aria-labelledby="form-heading">
+      <section className="panel" aria-labelledby="form-heading" data-tour="form">
         <h2 id="form-heading">Song order</h2>
         <p className="muted">
           {song.form.length} parts, {totalBars(song)} bars in total.
