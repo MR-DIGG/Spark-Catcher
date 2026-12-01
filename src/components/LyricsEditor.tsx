@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { Note, Section } from '../song/model';
-import { lineSyllables, splitLyrics } from '../lyrics/syllables';
+import { TICKS_PER_BEAT, type Note, type Section, type SongMeta } from '../song/model';
+import { splitLyrics } from '../lyrics/syllables';
+import { loadWords, rhymeScheme, rhymesFor, syllablesOf, type Rhymes, type WordList } from '../lyrics/words';
+import { checkStress } from '../lyrics/stress';
+import { ticksPerBar } from '../song/melody';
 import { clearSyllables, placeSyllables } from '../lyrics/place';
 
 /**
@@ -9,15 +12,34 @@ import { clearSyllables, placeSyllables } from '../lyrics/place';
  */
 export function LyricsEditor({
   section,
+  meta,
   onChangeLyrics,
   onChangeNotes,
 }: {
   section: Section;
+  meta: SongMeta;
   onChangeLyrics: (lines: string[]) => void;
   onChangeNotes: (notes: Note[]) => void;
 }) {
   const [text, setText] = useState(section.lyrics.join('\n'));
   const [message, setMessage] = useState<string | null>(null);
+  const [words, setWords] = useState<WordList | null>(null);
+  const [rhymeWord, setRhymeWord] = useState('');
+  const [rhymes, setRhymes] = useState<Rhymes | null | 'unknown'>(null);
+
+  useEffect(() => {
+    let live = true;
+    void loadWords().then((w) => live && setWords(w));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  function findRhymes(word: string) {
+    setRhymeWord(word);
+    if (!words || !word.trim()) return setRhymes(null);
+    setRhymes(rhymesFor(word, words) ?? 'unknown');
+  }
 
   // Show the section's own words when switching sections (or after undo).
   useEffect(() => {
@@ -28,6 +50,20 @@ export function LyricsEditor({
   const lines = text.split('\n');
   const syllables = splitLyrics(text);
   const notes = section.melody.length;
+  const scheme = words ? rhymeScheme(lines, words) : [];
+  const lineCount = (line: string) =>
+    line
+      .split(/\s+/)
+      .filter((w) => /[a-z]/i.test(w))
+      .reduce((n, w) => n + syllablesOf(w, words), 0);
+  const lastWord = (line: string) =>
+    line
+      .trim()
+      .split(/\s+/)
+      .filter((w) => /[a-z]/i.test(w))
+      .pop() ?? '';
+  const beatTicks = Math.round(TICKS_PER_BEAT * (4 / meta.timeSignature[1]));
+  const stressProblems = words ? checkStress(section.melody, words, beatTicks, ticksPerBar(meta)) : [];
 
   function save() {
     const next = text.replace(/\s+$/, '').split('\n');
@@ -67,7 +103,17 @@ export function LyricsEditor({
         />
         <ol className="line-counts" aria-label="Syllables per line">
           {lines.map((line, i) => (
-            <li key={i}>{line.trim() ? `${lineSyllables(line)} syllables` : ''}</li>
+            <li key={i}>
+              {line.trim() && (
+                <>
+                  {scheme[i] && <span className="rhyme-letter" title="Lines with the same letter rhyme">{scheme[i]}</span>}
+                  {lineCount(line)} syllables{' '}
+                  <button className="link" onClick={() => findRhymes(lastWord(line))}>
+                    rhymes
+                  </button>
+                </>
+              )}
+            </li>
           ))}
         </ol>
       </div>
@@ -93,6 +139,47 @@ export function LyricsEditor({
         <p className="typing-help" role="status">
           {message}
         </p>
+      )}
+      <div className="toolbar">
+        <label className="inline">
+          Rhymes for
+          <input
+            value={rhymeWord}
+            size={12}
+            placeholder="a word"
+            onChange={(e) => setRhymeWord(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') findRhymes(rhymeWord);
+            }}
+          />
+        </label>
+        <button disabled={!words || !rhymeWord.trim()} onClick={() => findRhymes(rhymeWord)}>
+          Find rhymes
+        </button>
+      </div>
+      {rhymes === 'unknown' && <p className="muted">“{rhymeWord}” is not in the word list, so no rhymes can be found.</p>}
+      {rhymes && rhymes !== 'unknown' && (
+        <div className="rhymes">
+          <p>
+            <strong>Rhymes:</strong> {rhymes.perfect.length ? rhymes.perfect.join(', ') : 'none among common words'}
+          </p>
+          <p>
+            <strong>Near rhymes:</strong> {rhymes.near.length ? rhymes.near.join(', ') : 'none'}
+          </p>
+        </div>
+      )}
+      {stressProblems.length > 0 && (
+        <div className="stress-check" role="status">
+          <strong>Stress check:</strong> these words are sung with the beat on the wrong syllable. Try moving the
+          words or the notes so the strong syllable lands on a beat.
+          <ul>
+            {stressProblems.map((p) => (
+              <li key={p.noteIndex}>
+                “{p.word}” is sung {p.sung}, but said {p.said}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );
