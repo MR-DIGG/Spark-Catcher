@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Note, Section, SongMeta } from '../song/model';
 import { TICKS_PER_BEAT } from '../song/model';
-import { GRID_OPTIONS, sectionLength, ticksPerBar } from '../song/melody';
+import { addNote, fitNote, GRID_OPTIONS, sectionLength, ticksPerBar } from '../song/melody';
 import { parseKey } from '../music/theory';
+import { chordPitches } from '../music/chords';
+import { OCTAVE_DOWN_KEY, OCTAVE_UP_KEY, pitchForKey } from '../music/keyboard';
 import { playNotes, previewPitch, stopPlayback } from '../audio/player';
 import { PianoRoll } from './PianoRoll';
 
@@ -28,6 +30,9 @@ export function MelodyEditor({
   const [noteLength, setNoteLength] = useState<number>(TICKS_PER_BEAT);
   const [scaleLock, setScaleLock] = useState(true);
   const [playhead, setPlayhead] = useState<number | null>(null);
+  const [typing, setTyping] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const [octave, setOctave] = useState(4);
   const frame = useRef<number | null>(null);
 
   const musicKey = parseKey(meta.key);
@@ -44,7 +49,10 @@ export function MelodyEditor({
   async function play() {
     stop();
     const ticksPerSecond = (meta.tempo / 60) * TICKS_PER_BEAT;
-    await playNotes(section.melody, meta.tempo, length, stop);
+    const chordNotes = section.chords.flatMap((c) =>
+      chordPitches(c.symbol).map((pitch) => ({ tick: c.tick, dur: c.dur, pitch, velocity: 0.35 })),
+    );
+    await playNotes([...section.melody, ...chordNotes], meta.tempo, length, stop);
     const started = performance.now();
     const step = () => {
       const tick = ((performance.now() - started) / 1000) * ticksPerSecond;
@@ -57,6 +65,34 @@ export function MelodyEditor({
 
   // Stop sound when leaving the section or the editor.
   useEffect(() => stop, [section.id]);
+
+  // Typing notes: each note key adds a note at the cursor and moves the cursor on.
+  useEffect(() => {
+    if (!typing) return;
+    function onKey(e: globalThis.KeyboardEvent) {
+      const target = e.target as HTMLElement;
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const key = e.key.toLowerCase();
+      if (key === OCTAVE_DOWN_KEY || key === OCTAVE_UP_KEY) {
+        setOctave((o) => Math.min(7, Math.max(1, o + (key === OCTAVE_UP_KEY ? 1 : -1))));
+      } else if (key === ' ') {
+        setCursor((c) => Math.min(length - grid, c + noteLength));
+      } else if (key === 'arrowleft' || key === 'arrowright') {
+        setCursor((c) => Math.min(length - grid, Math.max(0, c + (key === 'arrowleft' ? -grid : grid))));
+      } else {
+        const pitch = pitchForKey(key, octave, musicKey, scaleLock);
+        if (pitch === null || cursor >= length) return;
+        const note = fitNote({ tick: cursor, dur: noteLength, pitch }, length, grid);
+        onChangeNotes(addNote(section.melody, note).notes);
+        void previewPitch(pitch);
+        setCursor(Math.min(length, note.tick + note.dur));
+      }
+      e.preventDefault();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   return (
     <section className="panel" aria-labelledby="melody-heading">
@@ -100,7 +136,19 @@ export function MelodyEditor({
           />
           Only notes in the key
         </label>
+        <button aria-pressed={typing} className={typing ? 'primary' : ''} onClick={() => setTyping(!typing)}>
+          ⌨ Type notes
+        </button>
       </div>
+      {typing && (
+        <p className="typing-help">
+          {scaleLock && musicKey
+            ? 'Keys A S D F G H J K play the 8 notes of the scale (do re mi fa so la ti do).'
+            : 'Keys A to K play the white piano keys from C; W E T Y U play the black keys.'}{' '}
+          Space leaves a gap, ← → move the cursor, Z and X change octave (now {octave}). Click in the piano
+          roll to move the cursor.
+        </p>
+      )}
       {musicKey === null && (
         <p className="muted hint">Tip: choose a key in Song details to show only the notes that fit it.</p>
       )}
@@ -114,6 +162,8 @@ export function MelodyEditor({
         musicKey={musicKey}
         scaleLock={scaleLock}
         playheadTick={playhead}
+        cursorTick={typing ? cursor : null}
+        onCursor={typing ? setCursor : undefined}
         onCommit={onChangeNotes}
         onPreview={(p) => void previewPitch(p)}
       />

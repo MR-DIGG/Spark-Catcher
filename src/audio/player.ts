@@ -39,6 +39,16 @@ export async function previewPitch(pitch: number, seconds = 0.35): Promise<void>
   }
 }
 
+/** Plays several notes together, such as a chord. */
+export async function previewChord(pitches: number[], seconds = 0.8): Promise<void> {
+  try {
+    const { synth } = await ready();
+    synth.triggerAttackRelease(pitches.map(pitchToFrequency), seconds);
+  } catch {
+    // Sound is optional.
+  }
+}
+
 export function ticksToSeconds(ticks: number, tempo: number): number {
   return (ticks / TICKS_PER_BEAT) * (60 / tempo);
 }
@@ -48,7 +58,7 @@ export function ticksToSeconds(ticks: number, tempo: number): number {
  * Returns the total length in seconds.
  */
 export async function playNotes(
-  notes: Note[],
+  notes: (Note & { velocity?: number })[],
   tempo: number,
   lengthTicks: number,
   onEnd: () => void,
@@ -61,6 +71,7 @@ export async function playNotes(
       pitchToFrequency(n.pitch),
       Math.max(0.05, ticksToSeconds(n.dur, tempo) * 0.95),
       start + ticksToSeconds(n.tick, tempo),
+      n.velocity ?? 0.8,
     );
   }
   const total = ticksToSeconds(lengthTicks, tempo);

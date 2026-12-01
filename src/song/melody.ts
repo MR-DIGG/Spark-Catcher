@@ -80,8 +80,8 @@ export function moveNote(note: Note, dTicks: number, dPitch: number): Note {
   return { ...note, tick: note.tick + dTicks, pitch: note.pitch + dPitch };
 }
 
-/** Removes notes that no longer fit, for example after a section is shortened. */
-export function trimToLength(notes: Note[], length: number): Note[] {
+/** Removes notes (or chords) that no longer fit, for example after a section is shortened. */
+export function trimToLength<T extends { tick: number; dur: number }>(notes: T[], length: number): T[] {
   return notes
     .filter((n) => n.tick < length)
     .map((n) => (n.tick + n.dur > length ? { ...n, dur: length - n.tick } : n));

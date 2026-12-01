@@ -25,8 +25,13 @@ only speed that up.
 - "Only notes in the key" (scale lock), sound while editing, and section playback.
 - Undo and redo for every change (Ctrl+Z, Ctrl+Shift+Z).
 
-Still to come in M1: computer-keyboard and MIDI-keyboard entry, tap rhythm, chords,
-and MIDI export.
+- Type notes with the computer keyboard (piano layout, or the 8 notes of the scale
+  with scale lock).
+- Chords: one per bar, from a palette of the key's chords or common progressions,
+  played along with the melody.
+- MIDI export of the whole song, melody and chords on separate tracks.
+
+Still to come in M1: MIDI-keyboard entry, tap rhythm, and looping a bar.
 
 ## Running it
 
@@ -45,7 +50,8 @@ npm run build    # makes the publishable app in dist/
 | --- | --- |
 | `src/song/model.ts` | The song format: what a song, section, note and chord are, and the checks run on any song file |
 | `src/song/edit.ts`, `melody.ts`, `history.ts` | Editing operations, melody editing, and undo history |
-| `src/music/theory.ts` | Keys, scales and note names |
+| `src/music/theory.ts`, `chords.ts`, `keyboard.ts` | Keys, scales, note names, chords, and typing notes |
+| `src/song/midi.ts` | MIDI export |
 | `src/audio/player.ts` | Sound, using Tone.js |
 | `src/song/storage.ts` | Saving songs in the browser |
 | `src/song/file.ts` | Downloading and opening song files |
