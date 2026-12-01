@@ -4,6 +4,7 @@ import { deleteSong, listSongs, loadSong, saveSong, type SongSummary } from './s
 import { songFromFileText } from './song/file';
 import { SongEditor } from './components/SongEditor';
 import { ThemeToggle } from './components/ThemeToggle';
+import { Feedback } from './components/Feedback';
 
 /** The app has two screens: the song library and the editor for one song. */
 export function App() {
@@ -11,6 +12,7 @@ export function App() {
   const [current, setCurrent] = useState<Song | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
+  const [showFeedback, setShowFeedback] = useState(false);
 
   const refresh = useCallback(async () => setSongs(await listSongs()), []);
 
@@ -71,6 +73,9 @@ export function App() {
         <button className="primary" onClick={newSong}>
           New song
         </button>
+        <button className="quiet" aria-pressed={showFeedback} onClick={() => setShowFeedback(!showFeedback)}>
+          Send feedback
+        </button>
         <label className="button">
           Open song file…
           <input
@@ -122,6 +127,7 @@ export function App() {
           ))}
         </ul>
       )}
+      {showFeedback && <Feedback onClose={() => setShowFeedback(false)} />}
     </main>
   );
 }
