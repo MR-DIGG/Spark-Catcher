@@ -295,12 +295,12 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           <MelodyEditor
             section={active}
             meta={song.meta}
-            onChangeNotes={(melody) => setSong(updateSection(song, active.id, { melody }))}
+            onChangeNotes={(melody) => setHistory((h) => record(h, updateSection(h.present, active.id, { melody })))}
           />
           <ChordEditor
             section={active}
             meta={song.meta}
-            onChangeChords={(chords) => setSong(updateSection(song, active.id, { chords }))}
+            onChangeChords={(chords) => setHistory((h) => record(h, updateSection(h.present, active.id, { chords })))}
           />
         </>
       ) : (

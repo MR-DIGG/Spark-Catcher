@@ -82,6 +82,25 @@ export async function playNotes(
   return total;
 }
 
+let clickSynth: import('tone').MembraneSynth | null = null;
+
+/**
+ * Plays a click on every beat for `bars` bars, louder on the first beat of
+ * each bar. Returns how many seconds from now the first click sounds.
+ */
+export async function playClicks(bars: number, beatsPerBar: number, tempo: number): Promise<number> {
+  const { Tone } = await ready();
+  clickSynth ??= new Tone.MembraneSynth({ octaves: 2, pitchDecay: 0.01 }).toDestination();
+  const lead = 0.1;
+  const start = Tone.now() + lead;
+  const beat = 60 / tempo;
+  for (let i = 0; i < bars * beatsPerBar; i++) {
+    const accent = i % beatsPerBar === 0;
+    clickSynth.triggerAttackRelease(accent ? 'C6' : 'G5', 0.03, start + i * beat, accent ? 0.9 : 0.5);
+  }
+  return lead;
+}
+
 /** Stops playback and silences any sounding notes. */
 export function stopPlayback(): void {
   if (stopTimer) {
@@ -92,4 +111,6 @@ export function stopPlayback(): void {
   // a fresh one is made the next time sound is needed.
   synth?.dispose();
   synth = null;
+  clickSynth?.dispose();
+  clickSynth = null;
 }
