@@ -9,6 +9,7 @@ export function App() {
   const [songs, setSongs] = useState<SongSummary[]>([]);
   const [current, setCurrent] = useState<Song | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
   const refresh = useCallback(async () => setSongs(await listSongs()), []);
 
@@ -43,7 +44,7 @@ export function App() {
   }
 
   async function remove(summary: SongSummary) {
-    if (!window.confirm(`Delete "${summary.title}"? This cannot be undone.`)) return;
+    setConfirmingDelete(null);
     await deleteSong(summary.id);
     await refresh();
   }
@@ -100,9 +101,21 @@ export function App() {
                 {s.title || 'Untitled song'}
               </button>
               <span className="muted">{new Date(s.updatedAt).toLocaleString()}</span>
-              <button className="quiet" aria-label={`Delete ${s.title}`} onClick={() => remove(s)}>
-                Delete
-              </button>
+              {confirmingDelete === s.id ? (
+                <span className="confirm-delete">
+                  Delete for good?
+                  <button className="danger" onClick={() => remove(s)}>
+                    Yes, delete
+                  </button>
+                  <button className="quiet" onClick={() => setConfirmingDelete(null)}>
+                    Keep
+                  </button>
+                </span>
+              ) : (
+                <button className="quiet" aria-label={`Delete ${s.title}`} onClick={() => setConfirmingDelete(s.id)}>
+                  Delete
+                </button>
+              )}
             </li>
           ))}
         </ul>
