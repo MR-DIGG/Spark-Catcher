@@ -5,6 +5,7 @@ import { loadWords, rhymeScheme, rhymesFor, syllablesOf, type Rhymes, type WordL
 import { checkStress } from '../lyrics/stress';
 import { ticksPerBar } from '../song/melody';
 import { clearSyllables, placeSyllables } from '../lyrics/place';
+import { AiDrafts } from './AiDrafts';
 
 /**
  * Lyrics for one section: type the words line by line, see how many
@@ -168,6 +169,16 @@ export function LyricsEditor({
           </p>
         </div>
       )}
+      <AiDrafts
+        sectionName={section.name}
+        lines={lines}
+        onAdd={(line) => {
+          const kept = text.replace(/\s+$/, '');
+          const joined = kept ? `${kept}\n${line}` : line;
+          setText(joined);
+          onChangeLyrics(joined.split('\n'));
+        }}
+      />
       {stressProblems.length > 0 && (
         <div className="stress-check" role="status">
           <strong>Stress check:</strong> these words are sung with the beat on the wrong syllable. Try moving the
