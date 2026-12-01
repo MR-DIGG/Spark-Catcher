@@ -11,6 +11,7 @@ import { songToChordPro } from '../song/chordpro';
 import { saveFile } from '../song/save';
 import { LeadSheet } from './LeadSheet';
 import { LyricsEditor } from './LyricsEditor';
+import { SongPlayer } from './SongPlayer';
 import { applyFormTemplate, FORM_TEMPLATES, suggestSection } from '../song/form';
 import {
   addSection,
@@ -403,6 +404,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
             </li>
           ))}
         </ol>
+        <SongPlayer song={song} />
       </section>
 
       {active ? (
