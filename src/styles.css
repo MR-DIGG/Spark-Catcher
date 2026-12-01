@@ -234,3 +234,181 @@ label.inline {
 .coming-soon {
   border-style: dashed;
 }
+
+/* ---- Melody editor ---------------------------------------------------- */
+
+:root {
+  --roll-bg: #ffffff;
+  --roll-dark: #f1f1ec;
+  --roll-tonic: #eef1fd;
+  --grid-sub: #ececE6;
+  --grid-beat: #d6d6ce;
+  --grid-bar: #9e9e95;
+  --note: #3b5bdb;
+  --note-selected: #f08c00;
+  --key-white: #ffffff;
+  --key-black: #3a3a37;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --roll-bg: #232322;
+    --roll-dark: #1c1c1b;
+    --roll-tonic: #262b3d;
+    --grid-sub: #2c2c2a;
+    --grid-beat: #3a3a37;
+    --grid-bar: #6b6b66;
+    --note: #748ffc;
+    --note-selected: #ffa94d;
+    --key-white: #d9d9d4;
+    --key-black: #3a3a37;
+  }
+}
+
+.toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.hint {
+  font-size: 0.85rem;
+  margin: 8px 0 0;
+}
+
+.piano-roll {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--roll-bg);
+}
+.piano-roll svg {
+  display: block;
+  touch-action: none;
+  user-select: none;
+}
+.piano-roll svg:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.piano-roll .key {
+  stroke: var(--border);
+  stroke-width: 0.5;
+  cursor: pointer;
+}
+.piano-roll .key.white {
+  fill: var(--key-white);
+}
+.piano-roll .key.black {
+  fill: var(--key-black);
+}
+.piano-roll .key-label {
+  font-size: 10px;
+  text-anchor: end;
+  fill: #555;
+  pointer-events: none;
+}
+.piano-roll .key.black + .key-label {
+  fill: #ddd;
+}
+.piano-roll .row {
+  fill: var(--roll-bg);
+  cursor: crosshair;
+}
+.piano-roll .row.dark {
+  fill: var(--roll-dark);
+}
+.piano-roll .row.tonic {
+  fill: var(--roll-tonic);
+}
+.piano-roll line {
+  pointer-events: none;
+}
+.piano-roll .grid-sub {
+  stroke: var(--grid-sub);
+}
+.piano-roll .grid-beat {
+  stroke: var(--grid-beat);
+}
+.piano-roll .grid-bar {
+  stroke: var(--grid-bar);
+}
+.piano-roll .bar-label {
+  font-size: 10px;
+  fill: var(--muted);
+  pointer-events: none;
+}
+.piano-roll .note {
+  fill: var(--note);
+  stroke: rgba(0, 0, 0, 0.25);
+  cursor: grab;
+}
+.piano-roll .note.selected {
+  fill: var(--note-selected);
+}
+.piano-roll .note.out-of-key {
+  stroke: var(--danger);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+.piano-roll .playhead {
+  stroke: var(--danger);
+  stroke-width: 2;
+}
+.piano-roll .cursor {
+  stroke: var(--good);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+.typing-help {
+  font-size: 0.9rem;
+  background: var(--roll-tonic);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 0 0 12px;
+}
+
+/* ---- Chord editor ----------------------------------------------------- */
+
+.chord-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.chord-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 8px;
+  min-height: 52px;
+}
+.chord-bar.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.bar-number {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.chord-symbol {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.chord-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+}
+.numeral {
+  font-size: 0.8rem;
+  color: var(--muted);
+}

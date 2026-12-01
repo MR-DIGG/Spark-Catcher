@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import type { Note } from '../song/model';
+import { parseKey } from '../music/theory';
+import { HIGHEST_PITCH } from '../song/melody';
+import { KEYS_WIDTH, PianoRoll, PX_PER_TICK, ROW_HEIGHT } from './PianoRoll';
+
+afterEach(cleanup);
+
+function Harness({ initial = [] as Note[], scaleLock = false, onCommit = vi.fn() }) {
+  const [notes, setNotes] = useState(initial);
+  return (
+    <PianoRoll
+      notes={notes}
+      lengthTicks={1920 * 2}
+      ticksPerBar={1920}
+      beatTicks={480}
+      grid={120}
+      noteLength={480}
+      musicKey={parseKey('C major')}
+      scaleLock={scaleLock}
+      playheadTick={null}
+      onCommit={(n) => {
+        onCommit(n);
+        setNotes(n);
+      }}
+      onPreview={() => {}}
+    />
+  );
+}
+
+/** Screen position of a tick and row (jsdom places the svg at 0,0). */
+const at = (tick: number, row: number) => ({
+  clientX: KEYS_WIDTH + tick * PX_PER_TICK + 2,
+  clientY: row * ROW_HEIGHT + ROW_HEIGHT / 2,
+  button: 0,
+  pointerId: 1,
+});
+
+function rowCell(row: number) {
+  return document.querySelectorAll('.row')[row] as Element;
+}
+
+describe('PianoRoll', () => {
+  it('adds a note where you click, snapped to the grid', () => {
+    const onCommit = vi.fn();
+    render(<Harness onCommit={onCommit} />);
+    const svg = screen.getByRole('application');
+    fireEvent.pointerDown(rowCell(0), at(500, 0));
+    fireEvent.pointerUp(svg, at(500, 0));
+    expect(onCommit).toHaveBeenCalledWith([{ tick: 480, dur: 480, pitch: HIGHEST_PITCH }]);
+  });
+
+  it('moves a note by dragging it', () => {
+    const onCommit = vi.fn();
+    render(<Harness initial={[{ tick: 0, dur: 480, pitch: HIGHEST_PITCH }]} onCommit={onCommit} />);
+    const svg = screen.getByRole('application');
+    const note = document.querySelector('.note')!;
+    fireEvent.pointerDown(note, at(0, 0));
+    fireEvent.pointerMove(svg, at(960, 2));
+    fireEvent.pointerUp(svg, at(960, 2));
+    expect(onCommit).toHaveBeenLastCalledWith([{ tick: 960, dur: 480, pitch: HIGHEST_PITCH - 2 }]);
+  });
+
+  it('changes a note length by dragging its right edge', () => {
+    const onCommit = vi.fn();
+    render(<Harness initial={[{ tick: 0, dur: 480, pitch: HIGHEST_PITCH }]} onCommit={onCommit} />);
+    const svg = screen.getByRole('application');
+    const edge = { ...at(480, 0), clientX: KEYS_WIDTH + 480 * PX_PER_TICK - 2 };
+    fireEvent.pointerDown(document.querySelector('.note')!, edge);
+    fireEvent.pointerMove(svg, { ...edge, clientX: edge.clientX + 480 * PX_PER_TICK });
+    fireEvent.pointerUp(svg, edge);
+    expect(onCommit).toHaveBeenLastCalledWith([{ tick: 0, dur: 960, pitch: HIGHEST_PITCH }]);
+  });
+
+  it('deletes the selected note with the Delete key', () => {
+    const onCommit = vi.fn();
+    render(<Harness initial={[{ tick: 0, dur: 480, pitch: 60 }]} onCommit={onCommit} />);
+    const svg = screen.getByRole('application');
+    const note = document.querySelector('.note')!;
+    fireEvent.pointerDown(note, at(0, 0));
+    fireEvent.pointerUp(svg, at(0, 0));
+    fireEvent.keyDown(svg, { key: 'Delete' });
+    expect(onCommit).toHaveBeenLastCalledWith([]);
+  });
+
+  it('with scale lock, shows only the notes in the key', () => {
+    render(<Harness scaleLock />);
+    const labels = [...document.querySelectorAll('.key-label')].map((t) => t.textContent!.replace(/\d/g, ''));
+    expect(new Set(labels)).toEqual(new Set(['C', 'D', 'E', 'F', 'G', 'A', 'B']));
+  });
+
+  it('with scale lock, a click on a row adds an in-key note', () => {
+    const onCommit = vi.fn();
+    render(<Harness scaleLock onCommit={onCommit} />);
+    const svg = screen.getByRole('application');
+    fireEvent.pointerDown(rowCell(1), at(0, 1));
+    fireEvent.pointerUp(svg, at(0, 1));
+    // Rows from the top in C major: C7 (96), B6 (95).
+    expect(onCommit).toHaveBeenCalledWith([{ tick: 0, dur: 480, pitch: 95 }]);
+  });
+});
