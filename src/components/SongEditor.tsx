@@ -12,6 +12,7 @@ import { saveFile } from '../song/save';
 import { LeadSheet } from './LeadSheet';
 import { LyricsEditor } from './LyricsEditor';
 import { SongPlayer } from './SongPlayer';
+import { Feedback } from './Feedback';
 import { applyFormTemplate, FORM_TEMPLATES, suggestSection } from '../song/form';
 import {
   addSection,
@@ -44,6 +45,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
   const [fileError, setFileError] = useState<string | null>(null);
   const [keyNote, setKeyNote] = useState<string | null>(null);
   const [showSheet, setShowSheet] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
   const [templateIndex, setTemplateIndex] = useState(0);
   const [ideaSeeds, setIdeaSeeds] = useState<Record<string, number>>({});
   const [ideaNote, setIdeaNote] = useState<string | null>(null);
@@ -172,6 +174,9 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         >
           Export ChordPro
         </button>
+        <button className="quiet" aria-pressed={showFeedback} onClick={() => setShowFeedback(!showFeedback)}>
+          Send feedback
+        </button>
         <ThemeToggle />
       </header>
       {fileError && (
@@ -180,6 +185,12 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         </p>
       )}
       {showSheet && <LeadSheet song={song} onClose={() => setShowSheet(false)} />}
+      {showFeedback && (
+        <Feedback
+          song={`${song.sections.length} sections, ${totalBars(song)} bars in the song order, ${song.sections.filter((x) => x.melody.length).length} with melody, ${song.sections.filter((x) => x.lyrics.some((l) => l.trim())).length} with lyrics`}
+          onClose={() => setShowFeedback(false)}
+        />
+      )}
 
       <section className="panel" aria-labelledby="details-heading">
         <h2 id="details-heading">Song details</h2>
