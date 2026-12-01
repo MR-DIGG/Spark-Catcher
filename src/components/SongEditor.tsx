@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { SECTION_TYPES, type SectionType, type Song } from '../song/model';
+import { record, redo, startHistory, undo } from '../song/history';
+import { sectionLength, trimToLength } from '../song/melody';
+import { MelodyEditor } from './MelodyEditor';
 import {
   addSection,
   appendToForm,
@@ -20,11 +23,15 @@ const AUTOSAVE_DELAY_MS = 600;
 type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
 
 /**
- * The song screen for M0: song details, sections and song order.
- * The melody, chord and lyric editors arrive in Milestone 1.
+ * The song screen: song details, sections, song order and the melody editor.
+ * Every change can be undone; changes save automatically.
  */
 export function SongEditor({ initial, onClose }: { initial: Song; onClose: () => void }) {
-  const [song, setSong] = useState(initial);
+  const [history, setHistory] = useState(() => startHistory(initial));
+  const song = history.present;
+  const setSong = (next: Song) => setHistory((h) => record(h, next));
+  const [activeId, setActiveId] = useState<string | null>(initial.sections[0]?.id ?? null);
+  const active = song.sections.find((s) => s.id === activeId) ?? null;
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [newType, setNewType] = useState<SectionType>('bridge');
   const firstRender = useRef(true);
@@ -44,6 +51,25 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
     }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [song]);
+
+  // Undo and redo with the usual keyboard shortcuts, except while typing in a text box.
+  useEffect(() => {
+    function onKey(e: globalThis.KeyboardEvent) {
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') return;
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        setHistory(undo);
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        setHistory(redo);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   async function closeEditor() {
     if (saveState !== 'saved') await saveSong(song);
@@ -70,6 +96,24 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           {saveState === 'unsaved' && 'Unsaved changes'}
           {saveState === 'error' && 'Could not save. Download a copy to be safe.'}
         </span>
+        <button
+          className="quiet"
+          aria-label="Undo"
+          title="Undo (Ctrl+Z)"
+          disabled={history.past.length === 0}
+          onClick={() => setHistory(undo)}
+        >
+          ↶ Undo
+        </button>
+        <button
+          className="quiet"
+          aria-label="Redo"
+          title="Redo (Ctrl+Shift+Z)"
+          disabled={history.future.length === 0}
+          onClick={() => setHistory(redo)}
+        >
+          ↷ Redo
+        </button>
         <button onClick={() => downloadSong(song)}>Download song file</button>
       </header>
 
@@ -163,11 +207,20 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
                   onChange={(e) => {
                     const bars = Number(e.target.value);
                     if (Number.isInteger(bars) && bars >= 1 && bars <= 256) {
-                      setSong(updateSection(song, s.id, { bars }));
+                      // Shortening a section drops notes past its new end.
+                      const length = sectionLength({ bars }, song.meta);
+                      setSong(updateSection(song, s.id, { bars, melody: trimToLength(s.melody, length) }));
                     }
                   }}
                 />
               </label>
+              <button
+                className={s.id === activeId ? 'primary' : ''}
+                aria-pressed={s.id === activeId}
+                onClick={() => setActiveId(s.id)}
+              >
+                {s.melody.length ? `Melody (${s.melody.length})` : 'Write melody'}
+              </button>
               <button onClick={() => setSong(appendToForm(song, s.id))}>Play again</button>
               <button
                 className="quiet"
@@ -230,11 +283,21 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         </ol>
       </section>
 
+      {active ? (
+        <MelodyEditor
+          section={active}
+          meta={song.meta}
+          onChangeNotes={(melody) => setSong(updateSection(song, active.id, { melody }))}
+        />
+      ) : (
+        <section className="panel coming-soon">
+          <p className="muted">Pick a section above and choose “Write melody”.</p>
+        </section>
+      )}
+
       <section className="panel coming-soon">
-        <h2>Melody, chords and lyrics</h2>
-        <p className="muted">
-          The editors for melody, chords and lyrics come in the next milestone.
-        </p>
+        <h2>Chords and lyrics</h2>
+        <p className="muted">The chord and lyric editors are coming next.</p>
       </section>
     </main>
   );

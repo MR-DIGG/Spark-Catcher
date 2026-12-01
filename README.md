@@ -18,7 +18,15 @@ only speed that up.
 - Saves automatically in the browser, and can download and re-open a song file
   (`.musicality.json`) as a backup.
 
-Next is **Milestone 1**: the manual melody, chord and lyric editors.
+**Milestone 1 (in progress)** — writing a song by hand:
+
+- Melody editor (piano roll): click to add notes, drag to move, drag the right edge to
+  lengthen, double-click or Delete to remove, arrow keys to nudge.
+- "Only notes in the key" (scale lock), sound while editing, and section playback.
+- Undo and redo for every change (Ctrl+Z, Ctrl+Shift+Z).
+
+Still to come in M1: computer-keyboard and MIDI-keyboard entry, tap rhythm, chords,
+and MIDI export.
 
 ## Running it
 
@@ -36,7 +44,9 @@ npm run build    # makes the publishable app in dist/
 | Folder | What lives there |
 | --- | --- |
 | `src/song/model.ts` | The song format: what a song, section, note and chord are, and the checks run on any song file |
-| `src/song/edit.ts` | Editing operations (add a section, reorder the song…) |
+| `src/song/edit.ts`, `melody.ts`, `history.ts` | Editing operations, melody editing, and undo history |
+| `src/music/theory.ts` | Keys, scales and note names |
+| `src/audio/player.ts` | Sound, using Tone.js |
 | `src/song/storage.ts` | Saving songs in the browser |
 | `src/song/file.ts` | Downloading and opening song files |
 | `src/components/` | The screens you see |

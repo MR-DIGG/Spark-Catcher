@@ -1,0 +1,304 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import type { Note } from '../song/model';
+import {
+  addNote,
+  deleteNote,
+  fitNote,
+  HIGHEST_PITCH,
+  LOWEST_PITCH,
+  snapDown,
+  snapNearest,
+  sortNotes,
+} from '../song/melody';
+import { isBlackKey, isInScale, pitchName, type Key } from '../music/theory';
+
+export const ROW_HEIGHT = 16;
+export const KEYS_WIDTH = 52;
+/** Horizontal zoom: 48 pixels per beat. */
+export const PX_PER_TICK = 0.1;
+const RESIZE_HANDLE_PX = 6;
+
+export interface PianoRollProps {
+  notes: Note[];
+  lengthTicks: number;
+  ticksPerBar: number;
+  beatTicks: number;
+  grid: number;
+  noteLength: number;
+  musicKey: Key | null;
+  scaleLock: boolean;
+  /** Where playback is, in ticks, or null when stopped. */
+  playheadTick: number | null;
+  /** Called once per finished edit (not on every mouse movement), so undo works per edit. */
+  onCommit: (notes: Note[]) => void;
+  onPreview: (pitch: number) => void;
+}
+
+interface Drag {
+  mode: 'move' | 'resize';
+  index: number;
+  original: Note;
+  startX: number;
+  startY: number;
+  lastPitch: number;
+  /** True for a note created by this same click: committing it is the edit. */
+  created: boolean;
+  moved: boolean;
+}
+
+/**
+ * The piano roll: time runs left to right, pitch bottom to top.
+ * Click an empty spot to add a note, drag a note to move it, drag its right
+ * edge to change its length, double-click or press Delete to remove it.
+ */
+export function PianoRoll(props: PianoRollProps) {
+  const { notes, lengthTicks, ticksPerBar, beatTicks, grid, noteLength, musicKey, scaleLock } = props;
+  const [draft, setDraft] = useState<Note[] | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const drag = useRef<Drag | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const shown = draft ?? notes;
+  const locked = scaleLock && musicKey !== null;
+
+  // Rows from highest to lowest pitch; with scale lock only in-key pitches.
+  const rows = useMemo(() => {
+    const out: number[] = [];
+    for (let p = HIGHEST_PITCH; p >= LOWEST_PITCH; p--) {
+      if (!locked || isInScale(p, musicKey!)) out.push(p);
+    }
+    return out;
+  }, [locked, musicKey]);
+
+  /** Row index for a pitch; an out-of-key pitch sits on the nearest row below it. */
+  const rowOf = (pitch: number) => {
+    const i = rows.findIndex((p) => p <= pitch);
+    return i === -1 ? rows.length - 1 : i;
+  };
+
+  // Start scrolled to the notes, or to around middle C for an empty section.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const pitches = notes.map((n) => n.pitch);
+    const centre = pitches.length ? (Math.max(...pitches) + Math.min(...pitches)) / 2 : 67;
+    el.scrollTop = Math.max(0, rowOf(centre) * ROW_HEIGHT - el.clientHeight / 2);
+    // Only when the row layout changes, not on every edit.
+  }, [rows]);
+
+  // Drop the selection if its note disappears (for example after undo).
+  useEffect(() => {
+    if (selected !== null && selected >= notes.length) setSelected(null);
+  }, [notes, selected]);
+
+  const width = lengthTicks * PX_PER_TICK;
+  const height = rows.length * ROW_HEIGHT;
+
+  function pointFromEvent(e: PointerEvent) {
+    const rect = svgRef.current!.getBoundingClientRect();
+    return { x: e.clientX - rect.left - KEYS_WIDTH, y: e.clientY - rect.top };
+  }
+
+  function pitchAtY(y: number): number {
+    return rows[Math.min(rows.length - 1, Math.max(0, Math.floor(y / ROW_HEIGHT)))];
+  }
+
+  function startDrag(e: PointerEvent, d: Omit<Drag, 'startX' | 'startY' | 'moved'>, list: Note[]) {
+    svgRef.current?.setPointerCapture?.(e.pointerId);
+    drag.current = { ...d, startX: e.clientX, startY: e.clientY, moved: false };
+    setDraft(list);
+    setSelected(d.index);
+  }
+
+  function onGridPointerDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    const { x, y } = pointFromEvent(e);
+    if (x < 0 || y < 0 || y >= height) return;
+    const tick = snapDown(x / PX_PER_TICK, grid);
+    const note = fitNote({ tick, dur: noteLength, pitch: pitchAtY(y) }, lengthTicks, grid);
+    const result = addNote(notes, note);
+    props.onPreview(note.pitch);
+    startDrag(e, { mode: 'move', index: result.index, original: note, lastPitch: note.pitch, created: true }, result.notes);
+  }
+
+  function onNotePointerDown(e: PointerEvent, index: number) {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const note = notes[index];
+    const noteEndX = (note.tick + note.dur) * PX_PER_TICK;
+    const mode = noteEndX - pointFromEvent(e).x <= RESIZE_HANDLE_PX ? 'resize' : 'move';
+    if (mode === 'move') props.onPreview(note.pitch);
+    startDrag(e, { mode, index, original: note, lastPitch: note.pitch, created: false }, notes);
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    const d = drag.current;
+    if (!d) return;
+    const dx = (e.clientX - d.startX) / PX_PER_TICK;
+    const dy = e.clientY - d.startY;
+    if (Math.abs(e.clientX - d.startX) > 2 || Math.abs(dy) > 2) d.moved = true;
+    let next: Note;
+    if (d.mode === 'resize') {
+      next = { ...d.original, dur: Math.max(grid, snapNearest(d.original.dur + dx, grid)) };
+    } else {
+      const row = Math.min(rows.length - 1, Math.max(0, rowOf(d.original.pitch) + Math.round(dy / ROW_HEIGHT)));
+      next = { ...d.original, tick: d.original.tick + snapNearest(dx, grid), pitch: rows[row] };
+      if (row === rowOf(d.original.pitch)) next.pitch = d.original.pitch;
+    }
+    next = fitNote(next, lengthTicks, grid);
+    if (next.pitch !== d.lastPitch) {
+      d.lastPitch = next.pitch;
+      props.onPreview(next.pitch);
+    }
+    setDraft((cur) => (cur ?? notes).map((n, i) => (i === d.index ? next : n)));
+  }
+
+  function onPointerUp() {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || !draft) {
+      setDraft(null);
+      return;
+    }
+    if (d.created || d.moved) {
+      // Dropping a note exactly onto another replaces that other note.
+      const result = addNote(
+        draft.filter((_, i) => i !== d.index),
+        draft[d.index],
+      );
+      props.onCommit(result.notes);
+      setSelected(result.index);
+    }
+    setDraft(null);
+  }
+
+  function remove(index: number) {
+    props.onCommit(deleteNote(notes, index));
+    setSelected(null);
+  }
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (selected === null || selected >= notes.length) return;
+    const note = notes[selected];
+    let next: Note | null = null;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      remove(selected);
+      return;
+    }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const row = rowOf(note.pitch) + (e.key === 'ArrowUp' ? -1 : 1);
+      if (row < 0 || row >= rows.length) return;
+      next = { ...note, pitch: rows[row] };
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      next = { ...note, tick: note.tick + (e.key === 'ArrowLeft' ? -grid : grid) };
+    } else if (e.key === 'Escape') {
+      setSelected(null);
+      return;
+    }
+    if (!next) return;
+    e.preventDefault();
+    next = fitNote(next, lengthTicks, grid);
+    if (next.pitch !== note.pitch) props.onPreview(next.pitch);
+    const list = sortNotes(notes.map((n, i) => (i === selected ? next! : n)));
+    props.onCommit(list);
+    setSelected(list.indexOf(next));
+  }
+
+  // Grid lines: every grid step, stronger on beats, strongest on bars.
+  const lines = [];
+  for (let t = 0; t <= lengthTicks; t += grid) {
+    const kind = t % ticksPerBar === 0 ? 'bar' : t % beatTicks === 0 ? 'beat' : 'sub';
+    lines.push(<line key={t} className={`grid-${kind}`} x1={t * PX_PER_TICK} x2={t * PX_PER_TICK} y1={0} y2={height} />);
+  }
+  const barLabels = [];
+  for (let t = 0, b = 1; t < lengthTicks; t += ticksPerBar, b++) {
+    barLabels.push(
+      <text key={t} className="bar-label" x={t * PX_PER_TICK + 4} y={11}>
+        {b}
+      </text>,
+    );
+  }
+
+  const flats = musicKey?.flats ?? false;
+
+  return (
+    <div className="piano-roll" ref={scrollRef}>
+      <svg
+        ref={svgRef}
+        width={KEYS_WIDTH + width}
+        height={height}
+        tabIndex={0}
+        role="application"
+        aria-label="Piano roll. Click to add a note; drag to move; drag the right edge to lengthen; Delete removes the selected note; arrow keys move it."
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onKeyDown={onKeyDown}
+      >
+        <g className="keys">
+          {rows.map((p, i) => (
+            <g key={p}>
+              <rect
+                className={isBlackKey(p) ? 'key black' : 'key white'}
+                x={0}
+                y={i * ROW_HEIGHT}
+                width={KEYS_WIDTH}
+                height={ROW_HEIGHT}
+                onPointerDown={() => props.onPreview(p)}
+              />
+              {(p % 12 === 0 || locked) && (
+                <text className="key-label" x={KEYS_WIDTH - 6} y={i * ROW_HEIGHT + 12}>
+                  {pitchName(p, flats)}
+                </text>
+              )}
+            </g>
+          ))}
+        </g>
+        <g transform={`translate(${KEYS_WIDTH},0)`}>
+          <g onPointerDown={onGridPointerDown}>
+            {rows.map((p, i) => (
+              <rect
+                key={p}
+                className={isBlackKey(p) && !locked ? 'row dark' : p % 12 === musicKey?.tonic ? 'row tonic' : 'row'}
+                x={0}
+                y={i * ROW_HEIGHT}
+                width={width}
+                height={ROW_HEIGHT}
+              />
+            ))}
+            {lines}
+          </g>
+          {barLabels}
+          {shown.map((n, i) => {
+            const outOfKey = musicKey !== null && !isInScale(n.pitch, musicKey);
+            return (
+              <rect
+                key={i}
+                className={`note${i === selected ? ' selected' : ''}${outOfKey ? ' out-of-key' : ''}`}
+                x={n.tick * PX_PER_TICK + 0.5}
+                y={rowOf(n.pitch) * ROW_HEIGHT + 1}
+                width={Math.max(4, n.dur * PX_PER_TICK - 1)}
+                height={ROW_HEIGHT - 2}
+                rx={3}
+                aria-label={`Note ${pitchName(n.pitch, flats)}${outOfKey ? ' (out of key)' : ''}`}
+                onPointerDown={(e) => onNotePointerDown(e, i)}
+                onDoubleClick={() => remove(i)}
+              />
+            );
+          })}
+          {props.playheadTick !== null && (
+            <line
+              className="playhead"
+              x1={props.playheadTick * PX_PER_TICK}
+              x2={props.playheadTick * PX_PER_TICK}
+              y1={0}
+              y2={height}
+            />
+          )}
+        </g>
+      </svg>
+    </div>
+  );
+}
