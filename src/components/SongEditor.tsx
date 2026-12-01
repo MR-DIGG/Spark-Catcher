@@ -6,6 +6,10 @@ import { MelodyEditor } from './MelodyEditor';
 import { ThemeToggle } from './ThemeToggle';
 import { ChordEditor } from './ChordEditor';
 import { downloadMidi } from '../song/midi';
+import { songToMusicXml } from '../song/musicxml';
+import { songToChordPro } from '../song/chordpro';
+import { saveFile } from '../song/save';
+import { LeadSheet } from './LeadSheet';
 import {
   addSection,
   appendToForm,
@@ -36,6 +40,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
   const setSong = (next: Song) => setHistory((h) => record(h, next));
   const [fileError, setFileError] = useState<string | null>(null);
   const [keyNote, setKeyNote] = useState<string | null>(null);
+  const [showSheet, setShowSheet] = useState(false);
   function saving(p: Promise<void>) {
     setFileError(null);
     p.catch((e: unknown) => setFileError(e instanceof Error ? e.message : String(e)));
@@ -126,6 +131,30 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         </button>
         <button onClick={() => saving(downloadSong(song))}>Download song file</button>
         <button onClick={() => saving(downloadMidi(song, fileBaseFor(song)))}>Export MIDI</button>
+        <button aria-pressed={showSheet} onClick={() => setShowSheet(!showSheet)}>
+          View lead sheet
+        </button>
+        <button
+          title="Lead sheet for MuseScore and other notation programs"
+          onClick={() =>
+            saving(
+              saveFile(
+                `${fileBaseFor(song)}.musicxml`,
+                new Blob([songToMusicXml(song)], { type: 'application/vnd.recordare.musicxml+xml' }),
+              ),
+            )
+          }
+        >
+          Export lead sheet (MusicXML)
+        </button>
+        <button
+          title="Lyrics with chords, for songbook and guitar apps"
+          onClick={() =>
+            saving(saveFile(`${fileBaseFor(song)}-chordpro.txt`, new Blob([songToChordPro(song)], { type: 'text/plain' })))
+          }
+        >
+          Export ChordPro
+        </button>
         <ThemeToggle />
       </header>
       {fileError && (
@@ -133,6 +162,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           {fileError}
         </p>
       )}
+      {showSheet && <LeadSheet song={song} onClose={() => setShowSheet(false)} />}
 
       <section className="panel" aria-labelledby="details-heading">
         <h2 id="details-heading">Song details</h2>

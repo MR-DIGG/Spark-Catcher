@@ -507,3 +507,28 @@ button.danger {
   display: flex;
   gap: 6px;
 }
+
+.lead-sheet {
+  background: #fff;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+@media print {
+  html.printing-sheet body * {
+    visibility: hidden;
+  }
+  html.printing-sheet .lead-sheet,
+  html.printing-sheet .lead-sheet * {
+    visibility: visible;
+  }
+  html.printing-sheet .lead-sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+  html.printing-sheet,
+  html.printing-sheet body {
+    background: #fff;
+  }
+}
