@@ -3,6 +3,7 @@ import { createSong, type Song } from './song/model';
 import { deleteSong, listSongs, loadSong, saveSong, type SongSummary } from './song/storage';
 import { songFromFileText } from './song/file';
 import { SongEditor } from './components/SongEditor';
+import { ThemeToggle } from './components/ThemeToggle';
 
 /** The app has two screens: the song library and the editor for one song. */
 export function App() {
@@ -60,10 +61,11 @@ export function App() {
 
   return (
     <main className="library">
-      <header>
+      <header className="library-header">
         <h1>Musicality</h1>
-        <p className="tagline">Turn a song idea into a written song.</p>
+        <ThemeToggle />
       </header>
+      <p className="tagline">Turn a song idea into a written song.</p>
 
       <div className="actions">
         <button className="primary" onClick={newSong}>
