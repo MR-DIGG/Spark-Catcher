@@ -216,5 +216,20 @@ export function arrangeSong(song: Song): { parts: Arrangement; length: number } 
     }
     offset += section.bars * barTicks;
   }
+  // End on the song's last chord, held for a bar, so the band doesn't just stop.
+  const last = sections.get(song.form[song.form.length - 1] ?? '');
+  const lastChord = last && [...last.chords].filter((c) => parseChord(c.symbol) && c.tick < last.bars * barTicks).sort((a, b) => a.tick - b.tick).pop();
+  if (lastChord) {
+    const at = offset;
+    for (const pitch of chordPitches(lastChord.symbol, 55)) parts.piano.push({ tick: at, dur: barTicks, pitch, velocity: 0.5 });
+    for (const pitch of chordPitches(lastChord.symbol, 60)) parts.pad.push({ tick: at, dur: barTicks, pitch, velocity: 0.3 });
+    const root = rootPitch(lastChord.symbol, 36);
+    if (root !== null) parts.bass.push({ tick: at, dur: barTicks, pitch: root, velocity: 0.7 });
+    if (style !== 'folk') {
+      parts.drums.push({ tick: at, dur: barTicks, pitch: DRUM.kick, velocity: 0.8 });
+      parts.drums.push({ tick: at, dur: barTicks, pitch: DRUM.crash, velocity: 0.6 });
+    }
+    offset += barTicks;
+  }
   return { parts, length: offset };
 }

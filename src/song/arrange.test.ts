@@ -67,7 +67,9 @@ describe('backing band', () => {
     const c = section('chorus', ['F']);
     const s = { ...song, meta: meta(), sections: [v, c], form: [v.id, c.id, v.id] };
     const { parts, length } = arrangeSong(s);
-    expect(length).toBe(5 * BAR);
+    expect(length).toBe(6 * BAR); // 5 bars plus a held final chord
+    expect(parts.bass.find((n) => n.tick === 5 * BAR)?.pitch).toBe(43); // the last chord, G
+    expect(parts.drums.some((n) => n.tick === 5 * BAR && n.pitch === DRUM.crash)).toBe(true);
     expect(parts.melody.map((n) => n.tick)).toEqual([0, 3 * BAR]);
     expect(parts.bass.some((n) => n.tick === 2 * BAR && n.pitch % 12 === 5)).toBe(true);
   });
