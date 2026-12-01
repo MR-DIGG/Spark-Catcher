@@ -126,7 +126,14 @@ export async function decodeAudioFile(file: Blob): Promise<Recording> {
 let playing: AudioBufferSourceNode | null = null;
 
 /** Plays a recording, from `from` seconds, at `speed` (0.5 is half speed, lower in pitch too). */
-export async function playRecording(rec: Recording, from = 0, speed = 1, onEnd?: () => void): Promise<void> {
+export async function playRecording(
+  rec: Recording,
+  from = 0,
+  speed = 1,
+  onEnd?: () => void,
+  /** Repeat this stretch, in seconds of the recording, until stopped. */
+  loop?: { start: number; end: number },
+): Promise<void> {
   stopRecordingPlayback();
   const ctx = await audioContext();
   const buffer = ctx.createBuffer(1, rec.samples.length, rec.sampleRate);
@@ -134,6 +141,11 @@ export async function playRecording(rec: Recording, from = 0, speed = 1, onEnd?:
   const src = ctx.createBufferSource();
   src.buffer = buffer;
   src.playbackRate.value = speed;
+  if (loop) {
+    src.loop = true;
+    src.loopStart = Math.max(0, loop.start);
+    src.loopEnd = loop.end;
+  }
   src.connect(ctx.destination);
   src.onended = () => {
     if (playing === src) playing = null;
