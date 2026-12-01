@@ -175,8 +175,20 @@ export function segmentNotes(frames: PitchFrame[]): { notes: HeardNote[]; tuning
     }
     pending.push(i);
     if (pending.length >= CHANGE_FRAMES) {
-      finish(current);
-      startNew(pending);
+      // The new note really began where the voice crossed half-way from the
+      // old pitch to the new one, which can be before the pitch settled
+      // (a singer slides between notes). Move the boundary back to there.
+      const target = median(pending.map((j) => pitches[j] as number));
+      let boundary = pending[0];
+      for (let j = pending[0] - 1; j > current[0]; j--) {
+        const q = pitches[j];
+        if (q === null || Math.abs(q - target) >= Math.abs(q - center)) break;
+        boundary = j;
+      }
+      const moved: number[] = [];
+      for (let j = boundary; j <= i; j++) if (pitches[j] !== null) moved.push(j);
+      finish(current.filter((j) => j < boundary));
+      startNew(moved);
     }
   }
   finish(current);
