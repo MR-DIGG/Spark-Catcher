@@ -6,6 +6,9 @@ import { MelodyEditor } from './MelodyEditor';
 import { ThemeToggle } from './ThemeToggle';
 import { ChordEditor } from './ChordEditor';
 import { downloadMidi } from '../song/midi';
+import { songToMusicXml } from '../song/musicxml';
+import { songToChordPro } from '../song/chordpro';
+import { saveFile } from '../song/save';
 import {
   addSection,
   appendToForm,
@@ -124,6 +127,27 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         </button>
         <button onClick={() => saving(downloadSong(song))}>Download song file</button>
         <button onClick={() => saving(downloadMidi(song, fileBaseFor(song)))}>Export MIDI</button>
+        <button
+          title="Lead sheet for MuseScore and other notation programs"
+          onClick={() =>
+            saving(
+              saveFile(
+                `${fileBaseFor(song)}.musicxml`,
+                new Blob([songToMusicXml(song)], { type: 'application/vnd.recordare.musicxml+xml' }),
+              ),
+            )
+          }
+        >
+          Export lead sheet (MusicXML)
+        </button>
+        <button
+          title="Lyrics with chords, for songbook and guitar apps"
+          onClick={() =>
+            saving(saveFile(`${fileBaseFor(song)}-chordpro.txt`, new Blob([songToChordPro(song)], { type: 'text/plain' })))
+          }
+        >
+          Export ChordPro
+        </button>
         <ThemeToggle />
       </header>
       {fileError && (
