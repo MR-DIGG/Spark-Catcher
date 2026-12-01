@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import type { Note } from '../song/model';
+import type { Chord, Note } from '../song/model';
+import { chordAt, noteFit } from '../music/harmony';
 import type { TracePoint } from '../song/transcribe';
 import {
   addNote,
@@ -39,6 +40,8 @@ export interface PianoRollProps {
   onPreview: (pitch: number) => void;
   /** The pitch that was sung, drawn as a line behind the notes to trace over. */
   trace?: TracePoint[] | null;
+  /** The section's chords. Notes are then marked as fitting, passing or clashing with them. */
+  chords?: Chord[];
 }
 
 interface Drag {
@@ -330,17 +333,22 @@ export function PianoRoll(props: PianoRollProps) {
           </g>
           {barLabels}
           {shown.map((n, i) => {
-            const outOfKey = musicKey !== null && !isInScale(n.pitch, musicKey);
+            const chord = props.chords ? chordAt(props.chords, n.tick) : null;
+            const fit = chord ? noteFit(n, chord.symbol, musicKey, beatTicks) : null;
+            // With a chord, the chord decides; without one, notes outside the key are marked.
+            const outOfKey = chord ? false : musicKey !== null && !isInScale(n.pitch, musicKey);
+            const fitLabel =
+              fit === 'clash' ? ` (clashes with ${chord!.symbol})` : fit === 'passing' ? ` (passing note over ${chord!.symbol})` : '';
             return (
               <rect
                 key={i}
-                className={`note${i === selected ? ' selected' : ''}${outOfKey ? ' out-of-key' : ''}${n.unsure ? ' unsure' : ''}`}
+                className={`note${i === selected ? ' selected' : ''}${outOfKey ? ' out-of-key' : ''}${n.unsure ? ' unsure' : ''}${fit && fit !== 'chord' ? ` fit-${fit}` : ''}`}
                 x={n.tick * PX_PER_TICK + 0.5}
                 y={rowOf(n.pitch) * ROW_HEIGHT + 1}
                 width={Math.max(4, n.dur * PX_PER_TICK - 1)}
                 height={ROW_HEIGHT - 2}
                 rx={3}
-                aria-label={`Note ${pitchName(n.pitch, flats)}${outOfKey ? ' (out of key)' : ''}${n.unsure ? ' (unsure)' : ''}`}
+                aria-label={`Note ${pitchName(n.pitch, flats)}${outOfKey ? ' (out of key)' : ''}${fitLabel}${n.unsure ? ' (unsure)' : ''}`}
                 onPointerDown={(e) => onNotePointerDown(e, i)}
                 onDoubleClick={() => remove(i)}
               />

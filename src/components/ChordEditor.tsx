@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Chord, Section, SongMeta } from '../song/model';
 import { ticksPerBar } from '../song/melody';
 import { chordsByBar, chordsFromBars, setBarChord } from '../song/chords';
 import { chordPitches, diatonicChords, parseChord, progressionChords, PROGRESSIONS } from '../music/chords';
 import { parseKey } from '../music/theory';
-import { previewChord } from '../audio/player';
+import { playNotes, previewChord, stopPlayback } from '../audio/player';
+import { suggestChords, type ChordSuggestion } from '../music/harmony';
+import { TICKS_PER_BEAT, type Note } from '../song/model';
 
 /**
  * Chords for one section, one chord per bar. Pick a bar, then a chord from
@@ -23,6 +25,13 @@ export function ChordEditor({
   const [selectedBar, setSelectedBar] = useState(0);
   const [progressionIndex, setProgressionIndex] = useState(0);
   const [custom, setCustom] = useState('');
+  const [suggestions, setSuggestions] = useState<ChordSuggestion[] | null>(null);
+  const [hearing, setHearing] = useState<number | null>(null);
+  // Suggestions belong to one section.
+  useEffect(() => {
+    setSuggestions(null);
+    setHearing(null);
+  }, [section.id]);
 
   const musicKey = parseKey(meta.key);
   const barTicks = ticksPerBar(meta);
@@ -44,6 +53,27 @@ export function ChordEditor({
   }
 
   const customValid = parseChord(custom) !== null;
+  const beatTicks = Math.round(TICKS_PER_BEAT * (4 / meta.timeSignature[1]));
+
+  function suggest() {
+    if (!musicKey) return;
+    setSuggestions(suggestChords(section.melody, musicKey, section.bars, barTicks, beatTicks));
+  }
+
+  /** Plays the section's melody with a suggested progression under it. */
+  function hear(index: number, symbols: string[]) {
+    if (hearing === index) {
+      stopPlayback();
+      setHearing(null);
+      return;
+    }
+    const notes: (Note & { velocity?: number })[] = [...section.melody];
+    symbols.forEach((symbol, bar) => {
+      for (const pitch of chordPitches(symbol)) notes.push({ tick: bar * barTicks, dur: barTicks, pitch, velocity: 0.35 });
+    });
+    setHearing(index);
+    void playNotes(notes, meta.tempo, section.bars * barTicks, () => setHearing((h) => (h === index ? null : h)));
+  }
 
   return (
     <section className="panel" aria-labelledby="chords-heading">
@@ -91,10 +121,46 @@ export function ChordEditor({
               </select>
             </label>
             <button onClick={applyProgression}>Fill all bars</button>
+            <button className="primary" onClick={suggest}>
+              Suggest chords for this melody
+            </button>
           </div>
+          {suggestions && (
+            <div className="suggestions">
+              {section.melody.length === 0 && (
+                <p className="muted hint">This section has no melody yet, so these are common progressions.</p>
+              )}
+              {suggestions.map((sg, i) => (
+                <div key={sg.symbols.join(' ')} className="suggestion">
+                  <div>
+                    <strong>{sg.name}</strong>
+                    {section.melody.length > 0 && (
+                      <span className="muted"> · fits {Math.round(sg.fit * 100)}% of the melody</span>
+                    )}
+                    <div className="suggestion-chords">{sg.symbols.join('  ')}</div>
+                  </div>
+                  <div className="suggestion-actions">
+                    <button onClick={() => hear(i, sg.symbols)}>{hearing === i ? '■ Stop' : '▶ Hear'}</button>
+                    <button
+                      onClick={() => {
+                        stopPlayback();
+                        setHearing(null);
+                        onChangeChords(chordsFromBars(sg.symbols, barTicks));
+                      }}
+                    >
+                      Use
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </>
       ) : (
-        <p className="muted hint">Choose a key in Song details to see the chords that fit it.</p>
+        <p className="muted hint">
+          Choose a key in Song details (or press “Guess key from melody”) to see the chords that fit it and get
+          chord suggestions.
+        </p>
       )}
 
       <div className="toolbar">

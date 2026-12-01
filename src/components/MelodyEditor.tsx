@@ -510,10 +510,13 @@ export function MelodyEditor({
         onCommit={onChangeNotes}
         onPreview={(p) => void previewPitch(p)}
         trace={heardHere && showTrace ? heardHere.trace : null}
+        chords={section.chords}
       />
       <p className="muted hint">
         Click to add a note. Drag to move it, drag its right edge to change its length. Double-click or press
         Delete to remove it. Click a key on the left to hear it.
+        {section.chords.length > 0 &&
+          ' Faded notes are passing notes between chord notes; notes with a red dashed edge clash with their chord.'}
       </p>
     </section>
   );

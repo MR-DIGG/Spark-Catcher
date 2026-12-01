@@ -20,6 +20,7 @@ import {
 import { saveSong } from '../song/storage';
 import { downloadSong, fileBaseFor } from '../song/file';
 import { KEYS } from '../song/keys';
+import { guessKey } from '../music/harmony';
 
 const AUTOSAVE_DELAY_MS = 600;
 
@@ -34,6 +35,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
   const song = history.present;
   const setSong = (next: Song) => setHistory((h) => record(h, next));
   const [fileError, setFileError] = useState<string | null>(null);
+  const [keyNote, setKeyNote] = useState<string | null>(null);
   function saving(p: Promise<void>) {
     setFileError(null);
     p.catch((e: unknown) => setFileError(e instanceof Error ? e.message : String(e)));
@@ -185,6 +187,28 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
               ))}
             </select>
           </label>
+        </div>
+        <div className="toolbar">
+          <button
+            onClick={() => {
+              const guesses = guessKey(song.sections.flatMap((s) => s.melody));
+              if (guesses.length === 0) {
+                setKeyNote('Add some melody notes first, then the app can guess the key from them.');
+                return;
+              }
+              setSong(updateMeta(song, { key: guesses[0].name }));
+              setKeyNote(
+                `Your melody sounds most like ${guesses[0].name}. Other close fits: ${guesses[1].name}, ${guesses[2].name}. Undo goes back.`,
+              );
+            }}
+          >
+            Guess key from melody
+          </button>
+          {keyNote && (
+            <span className="muted" role="status">
+              {keyNote}
+            </span>
+          )}
         </div>
       </section>
 
