@@ -13,6 +13,7 @@
     "build:single": "node scripts/build-single-file.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.9.0",
     "@tonejs/midi": "^2.0.28",
     "idb": "^8.0.4",
     "opensheetmusicdisplay": "2.3.1",
