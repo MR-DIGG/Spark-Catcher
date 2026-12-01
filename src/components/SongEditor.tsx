@@ -379,6 +379,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
       {active && (
         <LyricsEditor
           section={active}
+          meta={song.meta}
           onChangeLyrics={(lyrics) => setHistory((h) => record(h, updateSection(h.present, active.id, { lyrics })))}
           onChangeNotes={(melody) => setHistory((h) => record(h, updateSection(h.present, active.id, { melody })))}
         />
