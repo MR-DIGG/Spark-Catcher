@@ -6,6 +6,7 @@ import { Midi } from '@tonejs/midi';
 import { TICKS_PER_BEAT, type Song } from './model';
 import { sectionLength } from './melody';
 import { chordPitches } from '../music/chords';
+import { saveFile } from './save';
 
 export function songToMidi(song: Song): Uint8Array {
   const midi = new Midi();
@@ -41,13 +42,7 @@ export function songToMidi(song: Song): Uint8Array {
   return midi.toArray();
 }
 
-export function downloadMidi(song: Song, fileBase: string): void {
+export function downloadMidi(song: Song, fileBase: string): Promise<void> {
   const data = songToMidi(song);
-  const blob = new Blob([data.slice().buffer as ArrayBuffer], { type: 'audio/midi' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${fileBase}.mid`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return saveFile(`${fileBase}.mid`, new Blob([data.slice().buffer as ArrayBuffer], { type: 'audio/midi' }));
 }
