@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Note, Section, SongMeta } from '../song/model';
 import { TICKS_PER_BEAT } from '../song/model';
 import { addNote, fitNote, GRID_OPTIONS, sectionLength, ticksPerBar } from '../song/melody';
@@ -17,7 +17,7 @@ import {
 } from '../audio/recorder';
 import { transcribe, type TranscribeResult } from '../song/transcribe';
 import { analyseRecording, recordingSeconds, traceFor, type Take } from '../song/takes';
-import { PianoRoll } from './PianoRoll';
+import { PianoRoll, type RollTool } from './PianoRoll';
 
 /**
  * Horizontal zoom in pixels per second of music, the same at every tempo, so
@@ -44,6 +44,9 @@ export function MelodyEditor({
   onRecordStep,
   notice,
   beatKnown,
+  header,
+  beatStrip,
+  status,
 }: {
   section: Section;
   meta: SongMeta;
@@ -57,12 +60,19 @@ export function MelodyEditor({
   notice?: string | null;
   /** True once the song's tempo comes from a recording, so singing to clicks at that tempo makes sense. */
   beatKnown: boolean;
+  /** Shown at the left of the transport bar, such as which part this is. */
+  header?: ReactNode;
+  /** The speed and beat controls, shown under the transport bar. */
+  beatStrip?: ReactNode;
+  /** A line about the notes, such as how many were placed. */
+  status?: string | null;
 }) {
   const [grid, setGrid] = useState<number>(TICKS_PER_BEAT / 4);
   const [noteLength, setNoteLength] = useState<number>(TICKS_PER_BEAT);
   const scaleLock = false;
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [typing, setTyping] = useState(false);
+  const [tool, setTool] = useState<RollTool>('select');
   const [cursor, setCursor] = useState(0);
   const [octave, setOctave] = useState(4);
   const [loopBar, setLoopBar] = useState<number | null>(null);
@@ -317,6 +327,21 @@ export function MelodyEditor({
     };
   }, [typing]);
 
+  // Tool shortcuts, as in other music and drawing programs: V select, P place, E erase, H hand.
+  useEffect(() => {
+    if (typing || tapState !== 'off') return;
+    const tools: Record<string, RollTool> = { v: 'select', p: 'place', e: 'erase', h: 'pan' };
+    function onKey(e: globalThis.KeyboardEvent) {
+      const target = e.target as HTMLElement;
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = tools[e.key.toLowerCase()];
+      if (t) setTool(t);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [typing, tapState]);
+
   // Stop sound when leaving the section or the editor.
   useEffect(() => {
     setScrub(0);
@@ -358,217 +383,254 @@ export function MelodyEditor({
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const pos = playhead ?? scrub;
+  const busy = tapState !== 'off' || singState !== 'off';
+  const toolHint: Record<RollTool, string> = {
+    place: 'Place: click to add a note, drag a note to move it, drag its right edge to change its length.',
+    select: 'Select: click a note to select it, drag to move it; arrow keys nudge, Delete removes.',
+    erase: 'Erase: click or drag across notes to remove them.',
+    pan: 'Hand: drag to move around. The middle mouse button does this with any tool.',
+  };
+  const jump = (t: number) => {
+    const next = Math.max(0, Math.min(length - grid, t));
+    setScrub(next);
+    if (playing) void playFrom(next);
+  };
+
   return (
-    <section className="panel" aria-labelledby="melody-heading" data-tour="melody">
-      <h2 id="melody-heading">Melody: {section.name}</h2>
-      <div className="toolbar listen-bar" data-tour="listen">
-        <span className="muted">Hear:</span>
-        {(['both', 'voice', 'melody'] as const).map((m) => (
-          <label className="inline" key={m} title={!voiceTake && m !== 'melody' ? 'Record this part first' : ''}>
-            <input
-              type="radio"
-              name="listen"
-              checked={voiceTake ? listen === m : m === 'melody'}
+    <section className="studio" aria-label={`Identify tune: ${section.name}`} data-tour="melody">
+      <div className="studio-bar transport" data-tour="listen">
+        {header}
+        <div className="transport-buttons">
+          <button className="icon" title="Back to the start" aria-label="Back to the start" onClick={() => jump(0)}>
+            ⏮
+          </button>
+          <button className="icon" title="Back one bar" aria-label="Back one bar" onClick={() => jump(pos - barTicks)}>
+            ⏪
+          </button>
+          {playhead === null && !busy ? (
+            <button className="icon play" title="Play" aria-label="Play" onClick={() => void playFrom(scrub)}>
+              ▶
+            </button>
+          ) : (
+            <button
+              className="icon play"
+              title="Stop"
+              aria-label="Stop"
+              disabled={singState === 'working'}
+              onClick={tapState !== 'off' ? finishTapping : singState === 'recording' ? () => void finishSinging() : stop}
+            >
+              ■
+            </button>
+          )}
+          <button className="icon" title="Forward one bar" aria-label="Forward one bar" onClick={() => jump(pos + barTicks)}>
+            ⏩
+          </button>
+          <button
+            className={`icon${loopBar !== null ? ' on' : ''}`}
+            aria-pressed={loopBar !== null}
+            title={loopBar !== null ? `Looping bar ${loopBar + 1}: click to stop looping` : 'Loop the bar under the playhead'}
+            aria-label="Loop this bar"
+            onClick={() => {
+              stop();
+              setLoopBar(loopBar !== null ? null : Math.min(section.bars - 1, Math.floor(pos / barTicks)));
+            }}
+          >
+            🔁
+          </button>
+        </div>
+        <div className="position">
+          <span className="readout" aria-live="off">
+            {Math.floor(pos / barTicks) + 1}.{Math.floor((pos % barTicks) / beatTicks) + 1}
+          </span>
+          <input
+            type="range"
+            aria-label="Play from"
+            min={0}
+            max={length}
+            step={grid}
+            value={pos}
+            onChange={(e) => jump(Number(e.target.value))}
+          />
+        </div>
+        <div className="segmented" role="group" aria-label="What to hear">
+          {(['voice', 'both', 'melody'] as const).map((m) => (
+            <button
+              key={m}
+              className={(voiceTake ? listen === m : m === 'melody') ? 'on' : ''}
+              aria-pressed={voiceTake ? listen === m : m === 'melody'}
               disabled={!voiceTake && m !== 'melody'}
-              onChange={() => {
+              title={!voiceTake && m !== 'melody' ? 'Record this part first' : ''}
+              onClick={() => {
                 setListen(m);
                 if (playing) stop();
               }}
-            />
-            {m === 'both' ? 'Voice and notes' : m === 'voice' ? 'My voice' : 'Written notes'}
-          </label>
-        ))}
-        <label className="inline">
-          Speed
-          <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-            <option value={1}>Normal</option>
-            <option value={0.75}>3/4</option>
-            <option value={0.5}>Half</option>
-          </select>
-        </label>
-        {voiceTake && (
-          <label className="inline">
-            <input type="checkbox" checked={showTrace} onChange={(e) => setShowTrace(e.target.checked)} />
-            Show sung pitch
-          </label>
-        )}
-      </div>
-      <div className="toolbar scrubber">
-        <button
-          className="quiet"
-          aria-label="Back one bar"
-          onClick={() => {
-            const t = Math.max(0, (playhead ?? scrub) - barTicks);
-            setScrub(t);
-            if (playing) void playFrom(t);
-          }}
-        >
-          ◀ bar
-        </button>
-        <input
-          type="range"
-          aria-label="Play from"
-          min={0}
-          max={length}
-          step={grid}
-          value={playhead ?? scrub}
-          onChange={(e) => {
-            const t = Number(e.target.value);
-            setScrub(t);
-            if (playing) void playFrom(t);
-          }}
-        />
-        <button
-          className="quiet"
-          aria-label="Forward one bar"
-          onClick={() => {
-            const t = Math.min(length - grid, (playhead ?? scrub) + barTicks);
-            setScrub(t);
-            if (playing) void playFrom(t);
-          }}
-        >
-          bar ▶
-        </button>
-        <span className="muted">
-          Bar {Math.floor((playhead ?? scrub) / barTicks) + 1}, beat {Math.floor(((playhead ?? scrub) % barTicks) / beatTicks) + 1}
-        </span>
-      </div>
-      <div className="toolbar">
-        {playhead === null && tapState === 'off' && singState === 'off' ? (
-          <button className="primary" onClick={() => void playFrom(scrub)}>
-            ▶ Play
-          </button>
-        ) : (
-          <button
-            className="primary"
-            disabled={singState === 'working'}
-            onClick={tapState !== 'off' ? finishTapping : singState === 'recording' ? () => void finishSinging() : stop}
-          >
-            ■ Stop
-          </button>
-        )}
-        <label className="inline">
-          Loop
-          <select
-            value={loopBar ?? ''}
-            onChange={(e) => {
-              stop();
-              setLoopBar(e.target.value === '' ? null : Number(e.target.value));
-            }}
-          >
-            <option value="">Off (play the section)</option>
-            {Array.from({ length: section.bars }, (_, i) => (
-              <option key={i} value={i}>
-                Bar {i + 1}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="inline">
-          Snap to
-          <select value={grid} onChange={(e) => setGrid(Number(e.target.value))}>
-            {GRID_OPTIONS.map((g) => (
-              <option key={g.ticks} value={g.ticks}>
-                {g.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="inline">
-          New note length
-          <select value={noteLength} onChange={(e) => setNoteLength(Number(e.target.value))}>
-            {NOTE_LENGTHS.map((n) => (
-              <option key={n.ticks} value={n.ticks}>
-                {n.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button aria-pressed={typing} className={typing ? 'primary' : ''} onClick={() => setTyping(!typing)}>
-          ⌨ Type notes
-        </button>
-        <button disabled={tapState !== 'off'} onClick={startTapping}>
-          ⏺ Tap rhythm
-        </button>
-      </div>
-      <div className="toolbar">
-        {beatKnown && (
-          <>
-            <button
-              title="Sing this part along with clicks at the song's tempo"
-              disabled={singState !== 'off' || tapState !== 'off'}
-              onClick={() => void startSinging()}
             >
-              🎤 Sing it to the beat
+              {m === 'both' ? 'Both' : m === 'voice' ? 'Voice' : 'Notes'}
             </button>
-            <label className="inline" title="Use headphones, or the clicks are recorded too">
-              <input type="checkbox" checked={singClicks} onChange={(e) => setSingClicks(e.target.checked)} />
-              Click while I sing (headphones)
-            </label>
+          ))}
+        </div>
+        <div className="segmented" role="group" aria-label="Playback speed">
+          {[1, 0.75, 0.5].map((v) => (
+            <button key={v} className={speed === v ? 'on' : ''} aria-pressed={speed === v} onClick={() => setSpeed(v)}>
+              {v === 1 ? '1×' : v === 0.75 ? '¾×' : '½×'}
+            </button>
+          ))}
+        </div>
+      </div>
+      {beatStrip && <div className="studio-bar beat-bar">{beatStrip}</div>}
+      <div className="studio-body">
+        <div className="tool-rail" role="toolbar" aria-label="Tools" aria-orientation="vertical">
+          {(
+            [
+              ['select', '↖', 'Select', 'V'],
+              ['place', '✎', 'Place', 'P'],
+              ['erase', '⌫', 'Erase', 'E'],
+              ['pan', '✋', 'Hand', 'H'],
+            ] as const
+          ).map(([t, icon, label, key]) => (
+            <button
+              key={t}
+              className={`tool${tool === t && !typing ? ' on' : ''}`}
+              aria-pressed={tool === t && !typing}
+              title={`${label} (${key})`}
+              onClick={() => {
+                setTyping(false);
+                setTool(t);
+              }}
+            >
+              <span className="tool-icon">{icon}</span>
+              <span className="tool-label">{label}</span>
+            </button>
+          ))}
+          <hr />
+          <details className="tool-pop">
+            <summary className="tool" title="Snap notes to">
+              <span className="tool-icon">⊞</span>
+              <span className="tool-label">Snap</span>
+            </summary>
+            <div className="pop-panel" role="group" aria-label="Snap to">
+              <p className="pop-title">Snap to</p>
+              {GRID_OPTIONS.map((g) => (
+                <button key={g.ticks} className={grid === g.ticks ? 'on' : ''} aria-pressed={grid === g.ticks} onClick={() => setGrid(g.ticks)}>
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          </details>
+          <details className="tool-pop">
+            <summary className="tool" title="Length of new notes">
+              <span className="tool-icon">♩</span>
+              <span className="tool-label">Length</span>
+            </summary>
+            <div className="pop-panel" role="group" aria-label="New note length">
+              <p className="pop-title">New note length</p>
+              {NOTE_LENGTHS.map((n) => (
+                <button
+                  key={n.ticks}
+                  className={noteLength === n.ticks ? 'on' : ''}
+                  aria-pressed={noteLength === n.ticks}
+                  onClick={() => setNoteLength(n.ticks)}
+                >
+                  {n.label}
+                </button>
+              ))}
+            </div>
+          </details>
+          {voiceTake && (
+            <button
+              className={`tool${showTrace ? ' on' : ''}`}
+              aria-pressed={showTrace}
+              title="Show the line of your voice"
+              onClick={() => setShowTrace(!showTrace)}
+            >
+              <span className="tool-icon">〰</span>
+              <span className="tool-label">Voice</span>
+            </button>
+          )}
+          <hr />
+          <button
+            className={`tool${typing ? ' on' : ''}`}
+            aria-pressed={typing}
+            title="Type notes with the computer or a MIDI keyboard"
+            onClick={() => setTyping(!typing)}
+          >
+            <span className="tool-icon">⌨</span>
+            <span className="tool-label">Type</span>
+          </button>
+          <button className="tool" disabled={busy} title="Tap the rhythm on the Space bar" onClick={startTapping}>
+            <span className="tool-icon">⏺</span>
+            <span className="tool-label">Tap</span>
+          </button>
+          {beatKnown && (
+            <details className="tool-pop">
+              <summary className="tool" title="Sing this part along with clicks at the song's speed">
+                <span className="tool-icon">🎤</span>
+                <span className="tool-label">Sing</span>
+              </summary>
+              <div className="pop-panel">
+                <p className="pop-title">Sing to the beat</p>
+                <label className="inline" title="Use headphones, or the clicks are recorded too">
+                  <input type="checkbox" checked={singClicks} onChange={(e) => setSingClicks(e.target.checked)} />
+                  Clicks while I sing (headphones)
+                </label>
+                <button className="primary" disabled={busy} onClick={() => void startSinging()}>
+                  🎤 Start
+                </button>
+              </div>
+            </details>
+          )}
+          <button className="tool" disabled={singState !== 'off'} title={take ? 'Record again or open another recording' : 'Use a recording or voice memo'} onClick={onRecordStep}>
+            <span className="tool-icon">🎙</span>
+            <span className="tool-label">Record</span>
+          </button>
+        </div>
+        <div className="studio-canvas">
+          <PianoRoll
+            notes={section.melody}
+            lengthTicks={length}
+            ticksPerBar={barTicks}
+            beatTicks={beatTicks}
+            grid={grid}
+            noteLength={noteLength}
+            musicKey={musicKey}
+            pxPerTick={PX_PER_SECOND / ticksPerSecond}
+            scaleLock={scaleLock}
+            playheadTick={playhead ?? (scrub > 0 ? scrub : null)}
+            cursorTick={typing ? cursor : null}
+            onCursor={typing ? setCursor : undefined}
+            onCommit={onChangeNotes}
+            onPreview={(p) => void previewPitch(p)}
+            trace={showTrace ? trace : null}
+            chords={section.chords}
+            tool={tool}
+            fill
+          />
+        </div>
+      </div>
+      <div className="studio-status" role="status">
+        {singState === 'countin' && 'Get ready: one bar of clicks, then sing or hum the melody of this part.'}
+        {singState === 'recording' && 'Listening… sing or hum the melody. Press Stop when you are done.'}
+        {singState === 'working' && 'Working out the notes…'}
+        {tapState === 'countin' && 'Get ready: one bar of clicks, then tap the rhythm on the Space bar (hold it for long notes).'}
+        {tapState === 'recording' &&
+          'Tapping… press Space for each note, then Stop. This replaces the notes of this part (Undo brings them back); then drag each note to its pitch.'}
+        {!busy && typing && (
+          <>
+            Typing: keys A to K play the white piano keys from C; W E T Y U the black keys. Space leaves a gap, ← → move
+            the cursor, Z and X change octave (now {octave}).{' '}
+            {midi?.kind === 'connected' && `MIDI keyboard ready (${midi.names.join(', ')}).`}
+            {midi?.kind === 'unsupported' && 'This browser cannot use MIDI keyboards (try Chrome or Edge).'}
           </>
         )}
-        <button disabled={singState !== 'off'} onClick={onRecordStep}>
-          {take ? '🎙 Change the recording' : '📂 Use a recording or voice memo'}
-        </button>
+        {!busy && !typing && (
+          <>
+            {[status, singMessage].filter(Boolean).join(' ')}
+            {(status || singMessage) && ' '}
+            <span className="muted">{toolHint[tool]}</span>
+          </>
+        )}
       </div>
-      {singState !== 'off' && (
-        <p className="typing-help" role="status">
-          {singState === 'countin' && 'Get ready: one bar of clicks, then sing or hum the melody of this section.'}
-          {singState === 'recording' && 'Listening… sing or hum the melody. Press Stop when you are done.'}
-          {singState === 'working' && 'Working out the notes…'}
-        </p>
-      )}
-      {singState === 'off' && singMessage && (
-        <p className="typing-help" role="status">
-          {singMessage}
-        </p>
-      )}
-      {tapState !== 'off' && (
-        <p className="typing-help" role="status">
-          {tapState === 'countin'
-            ? 'Get ready: one bar of clicks, then tap the rhythm on the Space bar (hold it for long notes).'
-            : 'Tapping… press Space for each note. Press Stop when you are done.'}{' '}
-          This replaces the melody of this section; Undo brings the old one back. Afterwards, drag notes up
-          or down (or select one and use the arrow keys) to set their pitches.
-        </p>
-      )}
-      {typing && (
-        <p className="typing-help">
-          {scaleLock && musicKey
-            ? 'Keys A S D F G H J K play the 8 notes of the scale (do re mi fa so la ti do).'
-            : 'Keys A to K play the white piano keys from C; W E T Y U play the black keys.'}{' '}
-          Space leaves a gap, ← → move the cursor, Z and X change octave (now {octave}). Click in the piano
-          roll to move the cursor.{' '}
-          {midi?.kind === 'connected' && `MIDI keyboard ready (${midi.names.join(', ')}): play to enter notes.`}
-          {midi?.kind === 'none' && 'No MIDI keyboard found; plug one in to play notes in.'}
-          {midi?.kind === 'unsupported' && 'This browser cannot use MIDI keyboards (try Chrome or Edge).'}
-          {midi?.kind === 'denied' && 'MIDI keyboard access was not allowed.'}
-        </p>
-      )}
-      <PianoRoll
-        notes={section.melody}
-        lengthTicks={length}
-        ticksPerBar={barTicks}
-        beatTicks={beatTicks}
-        grid={grid}
-        noteLength={noteLength}
-        musicKey={musicKey}
-        pxPerTick={PX_PER_SECOND / ticksPerSecond}
-        scaleLock={scaleLock}
-        playheadTick={playhead ?? (scrub > 0 ? scrub : null)}
-        cursorTick={typing ? cursor : null}
-        onCursor={typing ? setCursor : undefined}
-        onCommit={onChangeNotes}
-        onPreview={(p) => void previewPitch(p)}
-        trace={showTrace ? trace : null}
-        chords={section.chords}
-      />
-      <p className="muted hint">
-        Click to add a note. Drag to move it, drag its right edge to change its length. Double-click or press
-        Delete to remove it. Click a key on the left to hear it.
-        {section.chords.length > 0 &&
-          ' Faded notes are passing notes between chord notes; notes with a red dashed edge clash with their chord.'}
-      </p>
     </section>
   );
 }

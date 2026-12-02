@@ -43,7 +43,7 @@ const AUTOSAVE_DELAY_MS = 600;
 /** The steps of writing a song, in the order they usually happen. */
 const STEPS = [
   { id: 'record', label: 'Record' },
-  { id: 'melody', label: 'Melody' },
+  { id: 'melody', label: 'Identify tune' },
   { id: 'details', label: 'Key & details' },
   { id: 'chords', label: 'Chords' },
   { id: 'lyrics', label: 'Lyrics' },
@@ -197,14 +197,31 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
     onClose();
   }
 
+  /** Which part (verse, chorus…) is being worked on. */
+  const partPicker = (
+    <label className="part-picker" title="Which part of the song you are working on. Add parts in step 6.">
+      <span className="strip-label">Part</span>
+      <select aria-label="Part of the song" value={activeId ?? ''} onChange={(e) => setActiveId(e.target.value)}>
+        {song.sections.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
   const sectionName = (id: string) => song.sections.find((s) => s.id === id)?.name ?? '?';
 
   return (
-    <main className="editor">
-      <header className="editor-header" data-tour="header">
-        <button className="quiet" onClick={closeEditor}>
-          ← All songs
+    <main className={`editor${step === 'melody' ? ' studio-mode' : ''}`}>
+      <header className="app-bar" data-tour="header">
+        <button className="quiet back" title="All songs" onClick={closeEditor}>
+          ← Songs
         </button>
+        <span className="brand" aria-hidden="true">
+          ✦
+        </span>
         <input
           className="title-input"
           aria-label="Song title"
@@ -217,57 +234,68 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           {saveState === 'unsaved' && 'Unsaved changes'}
           {saveState === 'error' && 'Could not save. Download a copy to be safe.'}
         </span>
+        <span className="spacer" />
         <button
-          className="quiet"
+          className="icon"
           aria-label="Undo"
           title="Undo (Ctrl+Z)"
           disabled={history.past.length === 0}
           onClick={() => setHistory(undo)}
         >
-          ↶ Undo
+          ↶
         </button>
         <button
-          className="quiet"
+          className="icon"
           aria-label="Redo"
           title="Redo (Ctrl+Shift+Z)"
           disabled={history.future.length === 0}
           onClick={() => setHistory(redo)}
         >
-          ↷ Redo
+          ↷
         </button>
-        <button onClick={() => saving(downloadSong(song))}>Download song file</button>
-        <button onClick={() => saving(downloadMidi(song, fileBaseFor(song)))}>Export MIDI</button>
-        <button aria-pressed={showSheet} onClick={() => setShowSheet(!showSheet)}>
-          View lead sheet
-        </button>
-        <button
-          title="Lead sheet for MuseScore and other notation programs"
-          onClick={() =>
-            saving(
-              saveFile(
-                `${fileBaseFor(song)}.musicxml`,
-                new Blob([songToMusicXml(song)], { type: 'application/vnd.recordare.musicxml+xml' }),
-              ),
-            )
-          }
-        >
-          Export lead sheet (MusicXML)
-        </button>
-        <button
-          title="Lyrics with chords, for songbook and guitar apps"
-          onClick={() =>
-            saving(saveFile(`${fileBaseFor(song)}-chordpro.txt`, new Blob([songToChordPro(song)], { type: 'text/plain' })))
-          }
-        >
-          Export ChordPro
-        </button>
-        <button className="quiet" aria-pressed={showFeedback} onClick={() => setShowFeedback(!showFeedback)}>
-          Send feedback
-        </button>
-        <button className="quiet" onClick={() => window.dispatchEvent(new Event(OPEN_TOUR_EVENT))}>
-          Tutorial
-        </button>
-        <ThemeToggle />
+        <details className="menu">
+          <summary className="chip">Export ▾</summary>
+          <div className="pop-panel menu-panel">
+            <button aria-pressed={showSheet} onClick={() => setShowSheet(!showSheet)}>
+              View lead sheet
+            </button>
+            <button onClick={() => saving(downloadMidi(song, fileBaseFor(song)))}>MIDI file</button>
+            <button
+              title="Lead sheet for MuseScore and other notation programs"
+              onClick={() =>
+                saving(
+                  saveFile(
+                    `${fileBaseFor(song)}.musicxml`,
+                    new Blob([songToMusicXml(song)], { type: 'application/vnd.recordare.musicxml+xml' }),
+                  ),
+                )
+              }
+            >
+              Lead sheet (MusicXML)
+            </button>
+            <button
+              title="Lyrics with chords, for songbook and guitar apps"
+              onClick={() =>
+                saving(saveFile(`${fileBaseFor(song)}-chordpro.txt`, new Blob([songToChordPro(song)], { type: 'text/plain' })))
+              }
+            >
+              ChordPro (lyrics and chords)
+            </button>
+            <button onClick={() => saving(downloadSong(song))}>Song file (backup)</button>
+          </div>
+        </details>
+        <details className="menu">
+          <summary className="chip" aria-label="More">
+            ⋯
+          </summary>
+          <div className="pop-panel menu-panel right">
+            <button aria-pressed={showFeedback} onClick={() => setShowFeedback(!showFeedback)}>
+              Send feedback
+            </button>
+            <button onClick={() => window.dispatchEvent(new Event(OPEN_TOUR_EVENT))}>Tutorial</button>
+            <ThemeToggle />
+          </div>
+        </details>
       </header>
       {fileError && (
         <p className="error" role="alert">
@@ -287,31 +315,17 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           <button
             key={x.id}
             data-tour={`step-${x.id}`}
-            className={step === x.id ? 'primary' : 'quiet'}
+            className={`step${step === x.id ? ' current' : i < stepIndex ? ' done' : ''}`}
             aria-current={step === x.id ? 'step' : undefined}
+            aria-label={`${i + 1}. ${x.label}`}
             onClick={() => goTo(x.id)}
           >
-            {i + 1}. {x.label}
+            <span className="step-num">{i + 1}</span>
+            <span className="step-label">{x.label}</span>
           </button>
         ))}
       </nav>
-      {(step === 'melody' || step === 'chords' || step === 'lyrics') && (
-        <div className="toolbar section-picker">
-          <label className="inline">
-            Working on
-            <select value={activeId ?? ''} onChange={(e) => setActiveId(e.target.value)}>
-              {song.sections.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button className="quiet" onClick={() => goTo('song')}>
-            Add or change parts (step 6)
-          </button>
-        </div>
-      )}
+      {(step === 'chords' || step === 'lyrics') && <div className="toolbar section-picker">{partPicker}</div>}
 
       {step === 'record' && (
         <RecordStep
@@ -578,10 +592,6 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         </section>
       )}
 
-      {active && step === 'melody' && take && (
-        <BeatControls key={`beat-${active.id}`} take={take} meta={song.meta} status={melodyNotice} onBeat={applyBeat} />
-      )}
-
       {active && step === 'melody' && (
         <MelodyEditor
           key={active.id}
@@ -589,6 +599,11 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           meta={song.meta}
           take={take}
           beatKnown={beatFromRecording}
+          status={melodyNotice}
+          header={partPicker}
+          beatStrip={
+            take ? <BeatControls key={`beat-${active.id}`} take={take} meta={song.meta} onBeat={applyBeat} /> : null
+          }
           onTake={(t) => keepTake(active.id, t)}
           onRecordStep={() => goTo('record')}
           onChangeNotes={(melody) => setHistory((h) => record(h, updateSection(h.present, active.id, { melody })))}
