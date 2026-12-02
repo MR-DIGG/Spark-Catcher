@@ -105,6 +105,34 @@ export function PianoRoll(props: PianoRollProps) {
   const drag = useRef<Drag | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** How far the roll is scrolled sideways, so the piano keys can stay pinned on the left. */
+  const [scrollX, setScrollX] = useState(0);
+  /** A middle-button drag that pans the view. */
+  const pan = useRef<{ x: number; y: number; left: number; top: number; id: number } | null>(null);
+
+  function onPanStart(e: PointerEvent<HTMLDivElement>) {
+    if (e.button !== 1) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    // Middle button drags the view; it never adds or moves notes.
+    e.preventDefault();
+    e.stopPropagation();
+    pan.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop, id: e.pointerId };
+    el.setPointerCapture?.(e.pointerId);
+  }
+  function onPanMove(e: PointerEvent<HTMLDivElement>) {
+    const p = pan.current;
+    const el = scrollRef.current;
+    if (!p || !el || e.pointerId !== p.id) return;
+    e.stopPropagation();
+    el.scrollLeft = p.left - (e.clientX - p.x);
+    el.scrollTop = p.top - (e.clientY - p.y);
+  }
+  function onPanEnd(e: PointerEvent<HTMLDivElement>) {
+    if (!pan.current || e.pointerId !== pan.current.id) return;
+    e.stopPropagation();
+    pan.current = null;
+  }
 
   const shown = draft ?? notes;
   const locked = scaleLock && musicKey !== null;
@@ -293,7 +321,20 @@ export function PianoRoll(props: PianoRollProps) {
   const flats = musicKey?.flats ?? false;
 
   return (
-    <div className="piano-roll" ref={scrollRef}>
+    <div
+      className="piano-roll"
+      ref={scrollRef}
+      onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)}
+      onPointerDownCapture={onPanStart}
+      onPointerMoveCapture={onPanMove}
+      onPointerUpCapture={onPanEnd}
+      onPointerCancelCapture={onPanEnd}
+      // Stops the browser's own middle-click autoscroll, which would fight the drag.
+      onMouseDown={(e) => {
+        if (e.button === 1) e.preventDefault();
+      }}
+      onAuxClick={(e) => e.preventDefault()}
+    >
       <svg
         ref={svgRef}
         width={KEYS_WIDTH + width}
@@ -306,25 +347,6 @@ export function PianoRoll(props: PianoRollProps) {
         onPointerCancel={onPointerUp}
         onKeyDown={onKeyDown}
       >
-        <g className="keys">
-          {rows.map((p, i) => (
-            <g key={p}>
-              <rect
-                className={isBlackKey(p) ? 'key black' : 'key white'}
-                x={0}
-                y={i * ROW_HEIGHT}
-                width={KEYS_WIDTH}
-                height={ROW_HEIGHT}
-                onPointerDown={() => props.onPreview(p)}
-              />
-              {(p % 12 === 0 || locked) && (
-                <text className="key-label" x={KEYS_WIDTH - 6} y={i * ROW_HEIGHT + 12}>
-                  {pitchName(p, flats)}
-                </text>
-              )}
-            </g>
-          ))}
-        </g>
         <g transform={`translate(${KEYS_WIDTH},0)`}>
           <g onPointerDown={onGridPointerDown}>
             {rows.map((p, i) => (
@@ -387,6 +409,26 @@ export function PianoRoll(props: PianoRollProps) {
               y2={height}
             />
           )}
+        </g>
+        {/* Drawn last, so the keys sit on top of the notes, and moved with the scroll so they stay on the left. */}
+        <g className="keys" transform={`translate(${scrollX},0)`}>
+          {rows.map((p, i) => (
+            <g key={p}>
+              <rect
+                className={isBlackKey(p) ? 'key black' : 'key white'}
+                x={0}
+                y={i * ROW_HEIGHT}
+                width={KEYS_WIDTH}
+                height={ROW_HEIGHT}
+                onPointerDown={() => props.onPreview(p)}
+              />
+              {(p % 12 === 0 || locked) && (
+                <text className="key-label" x={KEYS_WIDTH - 6} y={i * ROW_HEIGHT + 12}>
+                  {pitchName(p, flats)}
+                </text>
+              )}
+            </g>
+          ))}
         </g>
       </svg>
     </div>
