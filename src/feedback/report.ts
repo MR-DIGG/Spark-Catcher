@@ -29,7 +29,7 @@ export interface FeedbackContext {
 export function feedbackReport(a: FeedbackAnswers, c: FeedbackContext): string {
   const line = (q: string, ans: string) => `${q}\n${ans.trim() || '(no answer)'}\n`;
   return [
-    'Musicality feedback',
+    'Spark Catcher feedback',
     `Date: ${c.date.toISOString().slice(0, 10)}`,
     `Browser: ${c.browser}`,
     c.song ? `Song: ${c.song}` : '',

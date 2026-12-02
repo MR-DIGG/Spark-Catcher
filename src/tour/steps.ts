@@ -19,7 +19,7 @@ export interface TourStep {
 
 export const TOUR_STEPS: TourStep[] = [
   {
-    title: 'Welcome to Musicality',
+    title: 'Welcome to Spark Catcher',
     text: 'This app helps you turn a song idea into a written song, one step at a time. This quick tour shows you around. It takes about a minute.',
   },
   {

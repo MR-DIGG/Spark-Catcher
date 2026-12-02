@@ -1,5 +1,6 @@
 /**
- * Song project files (.musicality.json): a lossless copy of a song that can be
+ * Song project files (.musicality.json, a name kept from the app's first name so
+ * older files still open): a lossless copy of a song that can be
  * downloaded as a backup and opened again later, on any computer.
  */
 import { parseSong, SongFormatError, type Song } from './model';
@@ -16,7 +17,7 @@ export function songFromFileText(text: string): Song {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new SongFormatError('This file is not a Musicality song (it is not valid JSON).');
+    throw new SongFormatError('This file is not a Spark Catcher song (it is not valid JSON).');
   }
   return parseSong(data);
 }

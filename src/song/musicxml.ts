@@ -254,7 +254,7 @@ export function songToMusicXml(song: Song): string {
     '<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n' +
     '<score-partwise version="4.0">' +
     `<work><work-title>${escapeXml(song.title)}</work-title></work>` +
-    '<identification><encoding><software>Musicality</software></encoding></identification>' +
+    '<identification><encoding><software>Spark Catcher</software></encoding></identification>' +
     '<part-list><score-part id="P1"><part-name>Melody</part-name></score-part></part-list>' +
     `<part id="P1">${measures.join('')}</part></score-partwise>\n`
   );
