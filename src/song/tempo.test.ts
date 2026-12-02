@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { trackPitch } from '../audio/pitch';
 import { randomMelody, singMelody, VOICE_RATE } from '../test/voice';
 import { segmentNotes } from './transcribe';
-import { beatFromTaps, detectBeat, sameTempo } from './tempo';
+import { beatFromTaps, detectBeat, sameTempo, startBeforeFirstNote } from './tempo';
 
 describe('beatFromTaps', () => {
   it('finds tempo and bar 1 from slightly uneven taps', () => {
@@ -38,4 +38,16 @@ describe('detectBeat on 30 sung melodies', () => {
     expect(octave).toBeGreaterThanOrEqual(28);
     expect(exact).toBeGreaterThanOrEqual(24);
   }, 60000);
+});
+
+describe('startBeforeFirstNote', () => {
+  it('keeps bar 1 when the first note is on or after it', () => {
+    expect(startBeforeFirstNote(2, 2.01, 2, 0.05)).toBe(2);
+    expect(startBeforeFirstNote(2, 1.97, 2, 0.05)).toBe(2);
+  });
+
+  it('moves bar 1 back by whole bars to take in notes sung before it', () => {
+    expect(startBeforeFirstNote(5, 4.5, 2, 0.05)).toBe(3);
+    expect(startBeforeFirstNote(5, 0.5, 2, 0.05)).toBe(-1);
+  });
 });

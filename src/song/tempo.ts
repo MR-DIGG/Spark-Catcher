@@ -112,3 +112,13 @@ export function sameTempo(a: number, b: number, octave = false): boolean {
   const ratios = octave ? [1, 2, 0.5] : [1];
   return ratios.some((r) => Math.abs(a / (b * r) - 1) < 0.04);
 }
+
+/**
+ * Moves bar 1 back by whole bars until the first sung note is inside the
+ * song, so notes sung before the beat was found (a pickup, or notes before
+ * the first tap) are kept instead of cut off. The beat stays the same.
+ */
+export function startBeforeFirstNote(startAt: number, firstNote: number | undefined, barSeconds: number, tolerance: number): number {
+  if (firstNote === undefined || barSeconds <= 0 || firstNote >= startAt - tolerance) return startAt;
+  return startAt - Math.ceil((startAt - tolerance - firstNote) / barSeconds) * barSeconds;
+}
