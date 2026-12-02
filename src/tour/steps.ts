@@ -1,7 +1,7 @@
 /**
  * The first-visit tutorial: short text bubbles that point at each part of
- * the app in the order a song usually gets written: record, beat,
- * melody, key, chords, lyrics, song shape.
+ * the app in the order a song usually gets written: record, melody,
+ * key, chords, lyrics, song shape.
  */
 
 export interface TourStep {
@@ -34,33 +34,28 @@ export const TOUR_STEPS: TourStep[] = [
     text: 'Start here. Press Record and sing or hum your idea, or open a voice memo. No music theory needed, and no clicks to follow.',
   },
   {
-    target: 'step-tempo',
-    title: '2. Find the beat',
-    text: 'Next, tap along while your recording plays, or let the app detect the beat. Getting the beat right makes the notes land in the right places.',
-  },
-  {
     target: 'step-melody',
-    title: '3. Check the melody',
-    text: 'Your tune shows as blocks over the line of what you sang. Play your voice, the notes, or both together, and drag the slider to move around. Drag blocks to fix them.',
+    title: '2. Your melody',
+    text: 'Your voice shows as a wavy line with notes placed on it. Slide the speed until the bar lines match your singing, then play voice and notes together and drag notes to fix them.',
   },
   {
     target: 'step-details',
-    title: '4. Key and details',
-    text: 'The app guesses your key from the tune, so you don’t need to know it. Change it here if you like, and pick a genre.',
+    title: '3. Key and details',
+    text: 'Only now does the key come in: the app guesses it from your tune. Change it if you like, and pick a genre.',
   },
   {
     target: 'step-chords',
-    title: '5. Chords',
+    title: '4. Chords',
     text: 'Click a bar and pick a chord, or press “Suggest chords for this melody” for ideas that fit your tune.',
   },
   {
     target: 'step-lyrics',
-    title: '6. Lyrics',
+    title: '5. Lyrics',
     text: 'Type your words one line per line. The app counts syllables, shows rhymes, and puts the words on your notes.',
   },
   {
     target: 'step-song',
-    title: '7. Song shape',
+    title: '6. Song shape',
     text: 'Add verses and choruses, pick a song order like Verse, Chorus, Verse, Chorus, and play the whole song with a simple band.',
   },
   {

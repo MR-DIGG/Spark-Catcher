@@ -174,7 +174,7 @@ export function RecordStep({
       )}
       <div className="toolbar">
         <button className="primary" disabled={!take || state !== 'off'} onClick={onNext}>
-          Next: find the beat →
+          Next: see the melody →
         </button>
         <button className="quiet" onClick={onSkip}>
           Skip: I’ll write the notes by hand

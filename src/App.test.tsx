@@ -32,11 +32,10 @@ describe('App', () => {
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'New song' }));
     expect(await screen.findByRole('heading', { name: 'Step 1: Get your idea in' })).toBeTruthy();
-    // The beat step needs a recording first.
-    expect((screen.getByRole('button', { name: '2. Beat' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: '2. Melody' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Skip: I’ll write the notes by hand' }));
     expect(await screen.findByRole('heading', { name: 'Melody: Verse' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Next: Key & details →' }));
-    expect(await screen.findByRole('heading', { name: 'Step 4: Key and details' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Step 3: Key and details' })).toBeTruthy();
   });
 });
