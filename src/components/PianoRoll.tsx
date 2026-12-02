@@ -42,6 +42,8 @@ export interface PianoRollProps {
   trace?: TracePoint[] | null;
   /** The section's chords. Notes are then marked as fitting, passing or clashing with them. */
   chords?: Chord[];
+  /** Horizontal zoom in pixels per tick; defaults to PX_PER_TICK. */
+  pxPerTick?: number;
 }
 
 interface Drag {
@@ -68,7 +70,12 @@ function confirmed(note: Note): Note {
  * was sung. `yFor` gives the height of a (fractional) pitch, or null when it
  * is off the roll.
  */
-export function tracePath(trace: TracePoint[], lengthTicks: number, yFor: (pitch: number) => number | null): string {
+export function tracePath(
+  trace: TracePoint[],
+  lengthTicks: number,
+  yFor: (pitch: number) => number | null,
+  pxPerTick = PX_PER_TICK,
+): string {
   let d = '';
   let drawing = false;
   let lastY = 0;
@@ -77,7 +84,7 @@ export function tracePath(trace: TracePoint[], lengthTicks: number, yFor: (pitch
     // A jump of more than about two rows is a new phrase, not a slide: start a new line.
     if (y === null || (drawing && Math.abs(y - lastY) > ROW_HEIGHT * 2.5)) drawing = false;
     if (y === null) continue;
-    d += `${drawing ? 'L' : 'M'}${(p.tick * PX_PER_TICK).toFixed(1)} ${y.toFixed(1)}`;
+    d += `${drawing ? 'L' : 'M'}${(p.tick * pxPerTick).toFixed(1)} ${y.toFixed(1)}`;
     drawing = true;
     lastY = y;
   }
@@ -92,6 +99,7 @@ export function tracePath(trace: TracePoint[], lengthTicks: number, yFor: (pitch
 
 export function PianoRoll(props: PianoRollProps) {
   const { notes, lengthTicks, ticksPerBar, beatTicks, grid, noteLength, musicKey, scaleLock } = props;
+  const PX = props.pxPerTick ?? PX_PER_TICK;
   const [draft, setDraft] = useState<Note[] | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const drag = useRef<Drag | null>(null);
@@ -131,7 +139,7 @@ export function PianoRoll(props: PianoRollProps) {
     if (selected !== null && selected >= notes.length) setSelected(null);
   }, [notes, selected]);
 
-  const width = lengthTicks * PX_PER_TICK;
+  const width = lengthTicks * PX;
   const height = rows.length * ROW_HEIGHT;
 
   /** Height of the middle of a row for a fractional pitch, between the rows around it. */
@@ -144,9 +152,9 @@ export function PianoRoll(props: PianoRollProps) {
     return (i - 1 + frac + 0.5) * ROW_HEIGHT;
   };
   const traceD = useMemo(
-    () => (props.trace ? tracePath(props.trace, lengthTicks, yForPitch) : ''),
+    () => (props.trace ? tracePath(props.trace, lengthTicks, yForPitch, PX) : ''),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.trace, rows, lengthTicks],
+    [props.trace, rows, lengthTicks, PX],
   );
 
   function pointFromEvent(e: PointerEvent) {
@@ -169,7 +177,7 @@ export function PianoRoll(props: PianoRollProps) {
     if (e.button !== 0) return;
     const { x, y } = pointFromEvent(e);
     if (x < 0 || y < 0 || y >= height) return;
-    const tick = snapDown(x / PX_PER_TICK, grid);
+    const tick = snapDown(x / PX, grid);
     if (props.onCursor) {
       props.onCursor(Math.min(tick, lengthTicks - grid));
       return;
@@ -184,7 +192,7 @@ export function PianoRoll(props: PianoRollProps) {
     if (e.button !== 0) return;
     e.stopPropagation();
     const note = notes[index];
-    const noteEndX = (note.tick + note.dur) * PX_PER_TICK;
+    const noteEndX = (note.tick + note.dur) * PX;
     const mode = noteEndX - pointFromEvent(e).x <= RESIZE_HANDLE_PX ? 'resize' : 'move';
     if (mode === 'move') props.onPreview(note.pitch);
     startDrag(e, { mode, index, original: note, lastPitch: note.pitch, created: false }, notes);
@@ -193,7 +201,7 @@ export function PianoRoll(props: PianoRollProps) {
   function onPointerMove(e: PointerEvent) {
     const d = drag.current;
     if (!d) return;
-    const dx = (e.clientX - d.startX) / PX_PER_TICK;
+    const dx = (e.clientX - d.startX) / PX;
     const dy = e.clientY - d.startY;
     if (Math.abs(e.clientX - d.startX) > 2 || Math.abs(dy) > 2) d.moved = true;
     let next: Note;
@@ -271,12 +279,12 @@ export function PianoRoll(props: PianoRollProps) {
   const lines = [];
   for (let t = 0; t <= lengthTicks; t += grid) {
     const kind = t % ticksPerBar === 0 ? 'bar' : t % beatTicks === 0 ? 'beat' : 'sub';
-    lines.push(<line key={t} className={`grid-${kind}`} x1={t * PX_PER_TICK} x2={t * PX_PER_TICK} y1={0} y2={height} />);
+    lines.push(<line key={t} className={`grid-${kind}`} x1={t * PX} x2={t * PX} y1={0} y2={height} />);
   }
   const barLabels = [];
   for (let t = 0, b = 1; t < lengthTicks; t += ticksPerBar, b++) {
     barLabels.push(
-      <text key={t} className="bar-label" x={t * PX_PER_TICK + 4} y={11}>
+      <text key={t} className="bar-label" x={t * PX + 4} y={11}>
         {b}
       </text>,
     );
@@ -343,9 +351,9 @@ export function PianoRoll(props: PianoRollProps) {
               <g key={i}>
                 <rect
                   className={`note${i === selected ? ' selected' : ''}${outOfKey ? ' out-of-key' : ''}${n.unsure ? ' unsure' : ''}${fit && fit !== 'chord' ? ` fit-${fit}` : ''}`}
-                  x={n.tick * PX_PER_TICK + 0.5}
+                  x={n.tick * PX + 0.5}
                   y={rowOf(n.pitch) * ROW_HEIGHT + 1}
-                  width={Math.max(4, n.dur * PX_PER_TICK - 1)}
+                  width={Math.max(4, n.dur * PX - 1)}
                   height={ROW_HEIGHT - 2}
                   rx={3}
                   aria-label={`Note ${pitchName(n.pitch, flats)}${outOfKey ? ' (out of key)' : ''}${fitLabel}${n.unsure ? ' (unsure)' : ''}`}
@@ -353,7 +361,7 @@ export function PianoRoll(props: PianoRollProps) {
                   onDoubleClick={() => remove(i)}
                 />
                 {n.syllable && (
-                  <text className="syllable" x={n.tick * PX_PER_TICK + 3} y={rowOf(n.pitch) * ROW_HEIGHT + 12}>
+                  <text className="syllable" x={n.tick * PX + 3} y={rowOf(n.pitch) * ROW_HEIGHT + 12}>
                     {n.syllable}
                   </text>
                 )}
@@ -364,8 +372,8 @@ export function PianoRoll(props: PianoRollProps) {
           {props.cursorTick != null && (
             <line
               className="cursor"
-              x1={props.cursorTick * PX_PER_TICK}
-              x2={props.cursorTick * PX_PER_TICK}
+              x1={props.cursorTick * PX}
+              x2={props.cursorTick * PX}
               y1={0}
               y2={height}
             />
@@ -373,8 +381,8 @@ export function PianoRoll(props: PianoRollProps) {
           {props.playheadTick !== null && (
             <line
               className="playhead"
-              x1={props.playheadTick * PX_PER_TICK}
-              x2={props.playheadTick * PX_PER_TICK}
+              x1={props.playheadTick * PX}
+              x2={props.playheadTick * PX}
               y1={0}
               y2={height}
             />

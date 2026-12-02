@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Note, Section, SongMeta } from '../song/model';
 import { TICKS_PER_BEAT } from '../song/model';
 import { addNote, fitNote, GRID_OPTIONS, sectionLength, ticksPerBar } from '../song/melody';
-import { parseKey } from '../music/theory';
+import type { Key } from '../music/theory';
 import { chordPitches } from '../music/chords';
 import { OCTAVE_DOWN_KEY, OCTAVE_UP_KEY, pitchForKey } from '../music/keyboard';
 import { audioContext, playClicks, playNotes, previewPitch, stopPlayback } from '../audio/player';
@@ -18,6 +18,13 @@ import {
 import { transcribe, type TranscribeResult } from '../song/transcribe';
 import { analyseRecording, recordingSeconds, traceFor, type Take } from '../song/takes';
 import { PianoRoll } from './PianoRoll';
+
+/**
+ * Horizontal zoom in pixels per second of music, the same at every tempo, so
+ * the sung pitch line stays put when the tempo changes and the beat grid
+ * stretches under it instead.
+ */
+const PX_PER_SECOND = 96;
 
 const NOTE_LENGTHS = [
   { label: 'Sixteenth', ticks: TICKS_PER_BEAT / 4 },
@@ -53,7 +60,7 @@ export function MelodyEditor({
 }) {
   const [grid, setGrid] = useState<number>(TICKS_PER_BEAT / 4);
   const [noteLength, setNoteLength] = useState<number>(TICKS_PER_BEAT);
-  const [scaleLock, setScaleLock] = useState(true);
+  const scaleLock = false;
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [typing, setTyping] = useState(false);
   const [cursor, setCursor] = useState(0);
@@ -83,7 +90,8 @@ export function MelodyEditor({
   const latest = useRef(section);
   latest.current = section;
 
-  const musicKey = parseKey(meta.key);
+  // The melody step works with all 12 notes: the key comes later (step 3), once the tune is down.
+  const musicKey = null as Key | null;
   const length = sectionLength(section, meta);
   const beatTicks = Math.round(TICKS_PER_BEAT * (4 / meta.timeSignature[1]));
 
@@ -476,15 +484,6 @@ export function MelodyEditor({
             ))}
           </select>
         </label>
-        <label className="inline" title={musicKey ? '' : 'Choose a key in step 4 first'}>
-          <input
-            type="checkbox"
-            checked={scaleLock && musicKey !== null}
-            disabled={musicKey === null}
-            onChange={(e) => setScaleLock(e.target.checked)}
-          />
-          Only notes in the key
-        </label>
         <button aria-pressed={typing} className={typing ? 'primary' : ''} onClick={() => setTyping(!typing)}>
           ⌨ Type notes
         </button>
@@ -546,9 +545,6 @@ export function MelodyEditor({
           {midi?.kind === 'denied' && 'MIDI keyboard access was not allowed.'}
         </p>
       )}
-      {musicKey === null && (
-        <p className="muted hint">Tip: once there is a key (step 4), you can show only the notes that fit it.</p>
-      )}
       <PianoRoll
         notes={section.melody}
         lengthTicks={length}
@@ -557,6 +553,7 @@ export function MelodyEditor({
         grid={grid}
         noteLength={noteLength}
         musicKey={musicKey}
+        pxPerTick={PX_PER_SECOND / ticksPerSecond}
         scaleLock={scaleLock}
         playheadTick={playhead ?? (scrub > 0 ? scrub : null)}
         cursorTick={typing ? cursor : null}

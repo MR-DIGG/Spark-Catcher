@@ -28,7 +28,7 @@ import {
 } from '../song/edit';
 import { loadRecordings, saveRecording, saveSong } from '../song/storage';
 import { RecordStep } from './RecordStep';
-import { TempoStep } from './TempoStep';
+import { BeatControls } from './BeatControls';
 import { analyseRecording, type Take } from '../song/takes';
 import { transcribe } from '../song/transcribe';
 import { startBeforeFirstNote } from '../song/tempo';
@@ -43,7 +43,6 @@ const AUTOSAVE_DELAY_MS = 600;
 /** The steps of writing a song, in the order they usually happen. */
 const STEPS = [
   { id: 'record', label: 'Record' },
-  { id: 'tempo', label: 'Beat' },
   { id: 'melody', label: 'Melody' },
   { id: 'details', label: 'Key & details' },
   { id: 'chords', label: 'Chords' },
@@ -95,7 +94,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
   const [melodyNotice, setMelodyNotice] = useState<string | null>(null);
   const take = activeId ? (takes[activeId] ?? null) : null;
   const stepIndex = STEPS.findIndex((x) => x.id === step);
-  /** True when a part's notes were written from a recording on its beat: tempo is then set in step 2. */
+  /** True when a part's notes were written from a recording on its beat: tempo is then set in the melody step. */
   const beatFromRecording = Object.values(takes).some((t) => t.startAt !== null);
 
   // Recordings are kept in the browser with the song.
@@ -114,28 +113,21 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
     );
   }
 
-  /** The beat as set in step 2, applied (notes rewritten) when leaving that step. */
-  const pendingBeat = useRef<{ tempo: number; timeSignature: [number, number]; startAt: number } | null>(null);
-
   function goTo(next: Step) {
     setMelodyNotice(null);
-    const beat = pendingBeat.current;
-    pendingBeat.current = null;
-    // Leaving the beat step (except back to recording) writes the notes on that beat,
-    // and rewrites them whenever the tempo, beats per bar or bar 1 changed.
-    if (step === 'tempo' && next !== 'record' && beat && take) {
-      const changed =
-        take.startAt === null ||
-        Math.abs(take.startAt - beat.startAt) > 1e-6 ||
-        beat.tempo !== song.meta.tempo ||
-        beat.timeSignature.join('/') !== song.meta.timeSignature.join('/');
-      if (changed) applyBeat(beat.tempo, beat.timeSignature, beat.startAt);
+    // The key is worked out only after the melody is down, when moving on to the key step.
+    if (next === 'details' && !song.meta.key) {
+      const guesses = guessKey(song.sections.flatMap((s) => s.melody));
+      if (guesses.length) {
+        setSong(updateMeta(song, { key: guesses[0].name }));
+        setKeyNote(`Your tune sounds most like ${guesses[0].name}. Other close fits: ${guesses[1].name}, ${guesses[2].name}. Change it below if you like; Undo goes back.`);
+      }
     }
     setStep(next);
     window.scrollTo?.({ top: 0 });
   }
 
-  /** After the beat is found: sets the tempo, writes the notes into the section, and guesses the key. */
+  /** Sets the tempo and beat, and places the notes from the recording on that grid (no key yet). */
   function applyBeat(tempo: number, timeSignature: [number, number], tappedStart: number) {
     if (!active || !take) return;
     const meta = { ...song.meta, tempo, timeSignature };
@@ -158,18 +150,10 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
       melody: all.notes,
       chords: trimToLength(active.chords, bars * barTicks),
     });
-    let keyText = '';
-    if (!song.meta.key && all.notes.length) {
-      const guesses = guessKey(next.sections.flatMap((s) => s.melody));
-      if (guesses.length) {
-        next = updateMeta(next, { key: guesses[0].name });
-        keyText = ` Your tune sounds like ${guesses[0].name}; you can change the key in step 4.`;
-      }
-    }
     setSong(next);
     setMelodyNotice(
       all.notes.length
-        ? `Heard ${all.notes.length} notes over ${bars} bars.${keyText} Pink notes are ones the app is unsure of. Play your voice and the notes together to check them. Undo goes back.`
+        ? `Placed ${all.notes.length} notes over ${bars} bars. Pink notes are ones the app is unsure of.`
         : 'No notes were heard. Try recording again a little louder, humming on “da” or “la”.',
     );
   }
@@ -305,8 +289,6 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
             data-tour={`step-${x.id}`}
             className={step === x.id ? 'primary' : 'quiet'}
             aria-current={step === x.id ? 'step' : undefined}
-            disabled={x.id === 'tempo' && !take}
-            title={x.id === 'tempo' && !take ? 'Record this part first' : ''}
             onClick={() => goTo(x.id)}
           >
             {i + 1}. {x.label}
@@ -326,7 +308,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
             </select>
           </label>
           <button className="quiet" onClick={() => goTo('song')}>
-            Add or change parts (step 7)
+            Add or change parts (step 6)
           </button>
         </div>
       )}
@@ -338,33 +320,20 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           onSectionChange={setActiveId}
           take={take}
           onTake={(rec: Recording) => activeId && keepTake(activeId, { rec, startAt: null })}
-          onNext={() => goTo('tempo')}
-          onSkip={() => goTo('melody')}
-        />
-      )}
-
-      {step === 'tempo' && take && (
-        <TempoStep
-          key={activeId}
-          take={take}
-          meta={song.meta}
-          onChange={(tempo, timeSignature, startAt) => {
-            pendingBeat.current = { tempo, timeSignature, startAt };
-          }}
           onNext={() => goTo('melody')}
-          onBack={() => goTo('record')}
+          onSkip={() => goTo('melody')}
         />
       )}
 
       {step === 'details' && (
         <section className="panel" aria-labelledby="details-heading" data-tour="details">
-          <h2 id="details-heading">Step 4: Key and details</h2>
+          <h2 id="details-heading">Step 3: Key and details</h2>
           <p className="muted">The app guesses the key from your tune. Change anything here if you like; the genre sets the style of the backing band.</p>
           <div className="fields">
             {beatFromRecording ? (
               <p className="muted">
                 Tempo {song.meta.tempo} beats per minute, {song.meta.timeSignature.join('/')}: these come from your
-                recording. Change them in step 2 (Beat) so the notes move with them.
+                recording. Change them in step 2 (Melody) so the notes move with them.
               </p>
             ) : (
               <>
@@ -453,7 +422,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
       {step === 'song' && (
         <>
           <section className="panel" aria-labelledby="sections-heading" data-tour="sections">
-            <h2 id="sections-heading">Step 7: Song shape</h2>
+            <h2 id="sections-heading">Step 6: Song shape</h2>
             <p className="muted">
               Each section is written once. Use “Play again” to repeat it in the song order.
             </p>
@@ -605,32 +574,20 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
 
       {!active && (step === 'melody' || step === 'chords' || step === 'lyrics') && (
         <section className="panel coming-soon">
-          <p className="muted">This song has no parts yet. Add one in step 7.</p>
+          <p className="muted">This song has no parts yet. Add one in step 6.</p>
         </section>
       )}
 
-      {active && step === 'melody' && take && take.startAt === null && (
-        <section className="panel" data-tour="melody">
-          <h2>Melody: {active.name}</h2>
-          <p>
-            This part has a recording, but its beat isn’t set yet. The notes are written once the beat is found, so
-            they land in the right places.
-          </p>
-          <div className="toolbar">
-            <button className="primary" onClick={() => goTo('tempo')}>
-              Go to step 2: find the beat →
-            </button>
-          </div>
-        </section>
+      {active && step === 'melody' && take && (
+        <BeatControls key={`beat-${active.id}`} take={take} meta={song.meta} status={melodyNotice} onBeat={applyBeat} />
       )}
 
-      {active && step === 'melody' && !(take && take.startAt === null) && (
+      {active && step === 'melody' && (
         <MelodyEditor
           key={active.id}
           section={active}
           meta={song.meta}
           take={take}
-          notice={melodyNotice}
           beatKnown={beatFromRecording}
           onTake={(t) => keepTake(active.id, t)}
           onRecordStep={() => goTo('record')}
@@ -655,10 +612,10 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         />
       )}
 
-      {step !== 'record' && step !== 'tempo' && (
+      {step !== 'record' && (
         <div className="toolbar step-nav">
           {stepIndex > 0 && (
-            <button className="quiet" onClick={() => goTo(STEPS[stepIndex - 1].id === 'tempo' && !take ? 'record' : STEPS[stepIndex - 1].id)}>
+            <button className="quiet" onClick={() => goTo(STEPS[stepIndex - 1].id)}>
               ← Back
             </button>
           )}
