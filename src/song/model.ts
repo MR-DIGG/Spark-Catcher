@@ -211,7 +211,7 @@ export function parseSong(data: unknown): Song {
   const version = int(o.schemaVersion, 'schemaVersion', 1, Number.MAX_SAFE_INTEGER);
   if (version > SCHEMA_VERSION) {
     throw new SongFormatError(
-      `This song was saved by a newer version of Musicality (format ${version}). Please update the app.`,
+      `This song was saved by a newer version of Spark Catcher (format ${version}). Please update the app.`,
     );
   }
   const m = obj(o.meta, 'meta');

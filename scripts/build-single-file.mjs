@@ -29,7 +29,7 @@ const script = js[0].replaceAll('</script', '<\\/script')
   // Write the "unknown character" sign as an escape (it only appears inside strings),
   // so the page has no raw U+FFFD, which the app-link publisher rejects.
   .replaceAll('\uFFFD', '\\uFFFD');
-const html = `<title>Musicality</title>
+const html = `<title>Spark Catcher</title>
 <meta name="description" content="Turn a song idea into a written song.">
 <style>${css.join('\n')}</style>
 <div id="root"></div>

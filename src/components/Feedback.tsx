@@ -28,7 +28,7 @@ export function Feedback({ song, onClose }: { song?: string; onClose: () => void
 
   async function save() {
     try {
-      await saveFile(`musicality-feedback-${new Date().toISOString().slice(0, 10)}.txt`, new Blob([report], { type: 'text/plain' }));
+      await saveFile(`spark-catcher-feedback-${new Date().toISOString().slice(0, 10)}.txt`, new Blob([report], { type: 'text/plain' }));
       setNote('Saved. Send the file to the person who sent you the app.');
     } catch (e) {
       setNote(e instanceof Error ? e.message : 'The file could not be saved.');

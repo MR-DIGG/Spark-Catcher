@@ -1,4 +1,6 @@
-# Musicality
+# Spark Catcher
+
+(Formerly Musicality. Saved data and song files keep the old `musicality` names so nothing is lost.)
 
 A browser app that helps turn a song idea (a hummed melody, a riff, a lyric) into a
 written song: melody, chords, lyrics and song structure, delivered as a lead sheet
