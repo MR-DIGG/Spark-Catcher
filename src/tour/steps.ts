@@ -35,8 +35,8 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     target: 'step-melody',
-    title: '2. Your melody',
-    text: 'Your voice shows as a wavy line with notes placed on it. Slide the speed until the bar lines match your singing, then play voice and notes together and drag notes to fix them.',
+    title: '2. Identify tune',
+    text: 'Your voice shows as a line with notes placed on it. Set the tempo so the bar lines match your singing, play voice and notes together, and fix notes with the tools on the left.',
   },
   {
     target: 'step-details',
@@ -61,7 +61,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     target: 'header',
     title: 'Take it with you',
-    text: 'Undo any change here. When you’re happy, view the lead sheet to print, or export MIDI for other music apps.',
+    text: 'Undo any change here. The Export menu has the lead sheet to print, MIDI for other music apps, and a backup of your song.',
   },
   {
     title: 'That’s it',

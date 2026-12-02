@@ -98,7 +98,7 @@ export function RecordStep({
   }
 
   return (
-    <section className="panel" aria-labelledby="record-heading" data-tour="record">
+    <section className="panel capture" aria-labelledby="record-heading" data-tour="record">
       <h2 id="record-heading">Step 1: Get your idea in</h2>
       <p className="muted">
         Sing, hum or play your idea the way you hear it. No clicks and no counting needed. A voice memo from your

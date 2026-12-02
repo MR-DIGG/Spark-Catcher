@@ -44,7 +44,16 @@ export interface PianoRollProps {
   chords?: Chord[];
   /** Horizontal zoom in pixels per tick; defaults to PX_PER_TICK. */
   pxPerTick?: number;
+  /**
+   * What a left click does: place notes (default), select and move them,
+   * erase them, or pan the view. The middle button always pans.
+   */
+  tool?: RollTool;
+  /** Fill the height of the parent instead of a fixed-height box. */
+  fill?: boolean;
 }
+
+export type RollTool = 'place' | 'select' | 'erase' | 'pan';
 
 interface Drag {
   mode: 'move' | 'resize';
@@ -110,8 +119,12 @@ export function PianoRoll(props: PianoRollProps) {
   /** A middle-button drag that pans the view. */
   const pan = useRef<{ x: number; y: number; left: number; top: number; id: number } | null>(null);
 
+  const tool = props.tool ?? 'place';
+
   function onPanStart(e: PointerEvent<HTMLDivElement>) {
-    if (e.button !== 1) return;
+    if (!(e.button === 1 || (e.button === 0 && tool === 'pan'))) return;
+    // Clicking a piano key still plays it with the hand tool.
+    if (e.button === 0 && (e.target as Element).classList?.contains('key')) return;
     const el = scrollRef.current;
     if (!el) return;
     // Middle button drags the view; it never adds or moves notes.
@@ -203,6 +216,11 @@ export function PianoRoll(props: PianoRollProps) {
 
   function onGridPointerDown(e: PointerEvent) {
     if (e.button !== 0) return;
+    // Only the place tool adds notes; elsewhere a click on empty space clears the selection.
+    if (tool !== 'place' && !props.onCursor) {
+      setSelected(null);
+      return;
+    }
     const { x, y } = pointFromEvent(e);
     if (x < 0 || y < 0 || y >= height) return;
     const tick = snapDown(x / PX, grid);
@@ -217,8 +235,12 @@ export function PianoRoll(props: PianoRollProps) {
   }
 
   function onNotePointerDown(e: PointerEvent, index: number) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || tool === 'pan') return;
     e.stopPropagation();
+    if (tool === 'erase') {
+      remove(index);
+      return;
+    }
     const note = notes[index];
     const noteEndX = (note.tick + note.dur) * PX;
     const mode = noteEndX - pointFromEvent(e).x <= RESIZE_HANDLE_PX ? 'resize' : 'move';
@@ -322,7 +344,7 @@ export function PianoRoll(props: PianoRollProps) {
 
   return (
     <div
-      className="piano-roll"
+      className={`piano-roll tool-${tool}${props.fill ? ' fill' : ''}`}
       ref={scrollRef}
       onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)}
       onPointerDownCapture={onPanStart}
@@ -380,6 +402,10 @@ export function PianoRoll(props: PianoRollProps) {
                   rx={3}
                   aria-label={`Note ${pitchName(n.pitch, flats)}${outOfKey ? ' (out of key)' : ''}${fitLabel}${n.unsure ? ' (unsure)' : ''}`}
                   onPointerDown={(e) => onNotePointerDown(e, i)}
+                  onPointerEnter={(e) => {
+                    // The eraser also removes notes it is dragged across.
+                    if (tool === 'erase' && e.buttons === 1) remove(i);
+                  }}
                   onDoubleClick={() => remove(i)}
                 />
                 {n.syllable && (

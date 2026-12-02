@@ -24,13 +24,10 @@ const SETTLE_MS = 150;
 export function BeatControls({
   take,
   meta,
-  status,
   onBeat,
 }: {
   take: Take;
   meta: SongMeta;
-  /** A line about the notes placed last, such as how many were heard. */
-  status: string | null;
   /** Places the notes on this beat: song tempo (quarter notes per minute), beats per bar and where bar 1 is. */
   onBeat: (tempo: number, timeSignature: [number, number], startAt: number) => void;
 }) {
@@ -142,100 +139,81 @@ export function BeatControls({
   }
 
   return (
-    <section className="panel beat-controls" aria-labelledby="beat-heading" data-tour="tempo">
-      <h2 id="beat-heading">Speed and beat</h2>
-      <p className="muted hint">
-        The wavy line in the melody below is your voice; it stays put. Slide the speed until the bar and beat lines
-        match your singing. The notes are placed again from your voice each time, so set the speed before fixing
-        notes.
-      </p>
-      <div className="toolbar">
-        <label className="inline speed-slider">
-          Speed
-          <input
-            type="range"
-            aria-label="Speed in beats per minute"
-            min={MIN_BPM}
-            max={MAX_BPM}
-            step={0.5}
-            value={bpm}
-            onChange={(e) => setBpm(Number(e.target.value))}
-          />
-        </label>
-        <input
-          type="number"
-          aria-label="Beats per minute"
-          className="bpm-input"
-          min={MIN_BPM}
-          max={MAX_BPM}
-          step={0.1}
-          value={bpm}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            if (v >= MIN_BPM && v <= MAX_BPM) setBpm(v);
-          }}
-        />
-        <span className="muted">beats per minute</span>
-        <label className="inline">
-          Beats per bar
-          <select
-            value={ts.join('/')}
-            onChange={(e) => {
-              const [a, b] = e.target.value.split('/').map(Number);
-              setTs([a, b]);
-            }}
-          >
-            {TIME_SIGNATURES.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-        </label>
+    <div className="beat-strip" data-tour="tempo">
+      <span className="strip-label" title="Slide until the bar and beat lines match your singing. Your voice line stays put; the notes are placed again.">
+        Tempo
+      </span>
+      <input
+        type="range"
+        className="tempo-slider"
+        aria-label="Speed in beats per minute"
+        min={MIN_BPM}
+        max={MAX_BPM}
+        step={0.5}
+        value={bpm}
+        onChange={(e) => setBpm(Number(e.target.value))}
+      />
+      <input
+        type="number"
+        aria-label="Beats per minute"
+        className="bpm-input"
+        min={MIN_BPM}
+        max={MAX_BPM}
+        step={0.1}
+        value={bpm}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          if (v >= MIN_BPM && v <= MAX_BPM) setBpm(v);
+        }}
+      />
+      <span className="muted">bpm</span>
+      <select aria-label="Beats per bar" title="Beats per bar" value={ts.join('/')} onChange={(e) => {
+        const [a, b] = e.target.value.split('/').map(Number);
+        setTs([a, b]);
+      }}>
+        {TIME_SIGNATURES.map((t) => (
+          <option key={t}>{t}</option>
+        ))}
+      </select>
+      <span className="strip-sep" />
+      <span className="strip-label">Grid</span>
+      <div className="segmented" role="group" aria-label="Move the grid">
+        <button title="Move the grid a beat earlier" onClick={() => setFirstBeat(firstBeat - beat)}>
+          ◀ beat
+        </button>
+        <button title="Nudge the grid a little earlier" onClick={() => setFirstBeat(firstBeat - 0.03)}>
+          ‹
+        </button>
+        <button title="Nudge the grid a little later" onClick={() => setFirstBeat(firstBeat + 0.03)}>
+          ›
+        </button>
+        <button title="Move the grid a beat later" onClick={() => setFirstBeat(firstBeat + beat)}>
+          beat ▶
+        </button>
       </div>
-      <div className="toolbar">
-        <span className="muted">Move the grid:</span>
-        <button onClick={() => setFirstBeat(firstBeat - beat)}>◀ a beat</button>
-        <button onClick={() => setFirstBeat(firstBeat + beat)}>a beat ▶</button>
-        <button className="quiet" onClick={() => setFirstBeat(firstBeat - 0.03)}>
-          nudge ◀
-        </button>
-        <button className="quiet" onClick={() => setFirstBeat(firstBeat + 0.03)}>
-          nudge ▶
-        </button>
-        <span className="muted">or</span>
-        <button disabled={state !== 'off'} onClick={detect}>
-          ✨ Detect
-        </button>
-        {state === 'tapping' ? (
-          <>
-            <button className="primary big-tap" onPointerDown={tap}>
-              👆 Tap (or Space)
-            </button>
-            <button onClick={finishTapping}>■ Done tapping</button>
-          </>
-        ) : (
-          <button disabled={state !== 'off'} onClick={() => void start('tapping')}>
-            👆 Tap along
+      <span className="strip-sep" />
+      {state === 'tapping' ? (
+        <>
+          <button className="primary big-tap" onPointerDown={tap}>
+            👆 Tap (or Space)
           </button>
-        )}
-        {state === 'checking' ? (
-          <button onClick={stop}>■ Stop clicks</button>
-        ) : (
-          <button disabled={state !== 'off'} onClick={() => void start('checking')}>
-            ▶ Voice with clicks
-          </button>
-        )}
-      </div>
-      {state === 'tapping' && (
-        <p className="typing-help" role="status">
-          Tap once on every beat, like tapping your foot, starting on the first strong beat of the tune.
-        </p>
+          <button onClick={finishTapping}>■ Done</button>
+        </>
+      ) : state === 'checking' ? (
+        <button onClick={stop}>■ Stop clicks</button>
+      ) : (
+        <details className="tool-pop drop">
+          <summary className="chip">Find the beat ▾</summary>
+          <div className="pop-panel">
+            <button onClick={detect}>✨ Detect it for me</button>
+            <button onClick={() => void start('tapping')}>👆 Tap along with my voice</button>
+            <button onClick={() => void start('checking')}>▶ Play my voice with clicks</button>
+          </div>
+        </details>
       )}
-      {(message || status) && state === 'off' && (
-        <p className="typing-help" role="status">
-          {[message, status].filter(Boolean).join(' ')}
-        </p>
-      )}
-    </section>
+      {state === 'tapping' && <span className="muted">Tap once on every beat, starting on the first strong beat.</span>}
+      {message && state === 'off' && <span className="strip-message">{message}</span>}
+    </div>
   );
 }
 
