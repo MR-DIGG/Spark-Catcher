@@ -36,6 +36,7 @@ export function MelodyEditor({
   onTake,
   onRecordStep,
   notice,
+  beatKnown,
 }: {
   section: Section;
   meta: SongMeta;
@@ -47,6 +48,8 @@ export function MelodyEditor({
   onRecordStep: () => void;
   /** A message to show first, such as how many notes were heard. */
   notice?: string | null;
+  /** True once the song's tempo comes from a recording, so singing to clicks at that tempo makes sense. */
+  beatKnown: boolean;
 }) {
   const [grid, setGrid] = useState<number>(TICKS_PER_BEAT / 4);
   const [noteLength, setNoteLength] = useState<number>(TICKS_PER_BEAT);
@@ -488,13 +491,21 @@ export function MelodyEditor({
         </button>
       </div>
       <div className="toolbar">
-        <button data-tour="sing" disabled={singState !== 'off' || tapState !== 'off'} onClick={() => void startSinging()}>
-          🎤 Sing it
-        </button>
-        <label className="inline" title="Use headphones, or the clicks are recorded too">
-          <input type="checkbox" checked={singClicks} onChange={(e) => setSingClicks(e.target.checked)} />
-          Click while I sing (headphones)
-        </label>
+        {beatKnown && (
+          <>
+            <button
+              title="Sing this part along with clicks at the song's tempo"
+              disabled={singState !== 'off' || tapState !== 'off'}
+              onClick={() => void startSinging()}
+            >
+              🎤 Sing it to the beat
+            </button>
+            <label className="inline" title="Use headphones, or the clicks are recorded too">
+              <input type="checkbox" checked={singClicks} onChange={(e) => setSingClicks(e.target.checked)} />
+              Click while I sing (headphones)
+            </label>
+          </>
+        )}
         <button disabled={singState !== 'off'} onClick={onRecordStep}>
           {take ? '🎙 Change the recording' : '📂 Use a recording or voice memo'}
         </button>

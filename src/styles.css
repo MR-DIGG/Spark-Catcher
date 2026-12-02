@@ -714,3 +714,8 @@ button.link {
   stroke: var(--danger);
   stroke-width: 2;
 }
+.beat-view .voice-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}

@@ -19,12 +19,15 @@ const fromSongTempo = (tempo: number, ts: [number, number]) => tempo * (ts[1] / 
 export function TempoStep({
   take,
   meta,
-  onApply,
+  onChange,
+  onNext,
   onBack,
 }: {
   take: Take;
   meta: SongMeta;
-  onApply: (tempo: number, timeSignature: [number, number], startAt: number) => void;
+  /** Called with the beat as it is now set, as a song tempo (quarter notes per minute). */
+  onChange: (tempo: number, timeSignature: [number, number], startAt: number) => void;
+  onNext: () => void;
   onBack: () => void;
 }) {
   const analysis = useMemo(() => analyseRecording(take.rec), [take.rec]);
@@ -51,6 +54,11 @@ export function TempoStep({
   const frame = useRef<number | null>(null);
 
   const seconds = recordingSeconds(take.rec);
+  const changeRef = useRef(onChange);
+  changeRef.current = onChange;
+  useEffect(() => {
+    changeRef.current(toSongTempo(bpm, ts), ts, firstBeat);
+  }, [bpm, ts, firstBeat]);
   const beat = 60 / bpm;
   const beatsPerBar = ts[0];
 
@@ -137,11 +145,23 @@ export function TempoStep({
   }
 
   // The picture: sung notes as blocks, with a line on every beat and a thicker one on every bar.
-  const pitches = analysis.notes.map((n) => n.pitch);
+  const pitches = analysis.pitches.filter((p): p is number => p !== null);
   const low = Math.min(...pitches, 60) - 1;
   const high = Math.max(...pitches, 60) + 1;
   const H = 120;
   const y = (p: number) => H - ((p - low) / (high - low)) * H;
+  // The sung pitch as a line, broken where nothing was sung: no notes are written yet.
+  let voicePath = '';
+  let drawing = false;
+  analysis.frames.forEach((f, i) => {
+    const p = analysis.pitches[i];
+    if (p === null) {
+      drawing = false;
+      return;
+    }
+    voicePath += `${drawing ? 'L' : 'M'}${f.time.toFixed(3)} ${y(p).toFixed(1)}`;
+    drawing = true;
+  });
   const lines: { x: number; bar: boolean }[] = [];
   for (let k = Math.ceil(-firstBeat / beat); firstBeat + k * beat < seconds && lines.length < 2000; k++) {
     lines.push({ x: firstBeat + k * beat, bar: ((k % beatsPerBar) + beatsPerBar) % beatsPerBar === 0 });
@@ -242,29 +262,27 @@ export function TempoStep({
         viewBox={`0 0 ${seconds} ${H}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label="Your sung notes, with a line on every beat"
+        aria-label="Your voice's pitch over time, with a line on every beat"
       >
         {lines.map((l, i) => (
           <line key={i} x1={l.x} x2={l.x} y1={0} y2={H} className={l.bar ? 'bar-line' : 'beat-line'} vectorEffect="non-scaling-stroke" />
         ))}
-        {analysis.notes.map((n, i) => (
-          <rect key={i} x={n.start} width={n.end - n.start} y={y(n.pitch) - 4} height={8} className="heard-note" />
-        ))}
+        <path d={voicePath} className="voice-line" vectorEffect="non-scaling-stroke" />
         {now !== null && <line x1={now} x2={now} y1={0} y2={H} className="now-line" vectorEffect="non-scaling-stroke" />}
       </svg>
       <p className="muted hint">
-        Blocks are the notes you sang; thin lines are beats and thick lines are bars. When the beat is right, most
-        blocks start on a line (or halfway between two).
+        The wavy line is your voice (higher up is a higher pitch); thin lines are beats and thick lines are bars.
+        When the beat is right, most changes of pitch happen on a line (or halfway between two).
       </p>
       <div className="toolbar">
         <button className="quiet" onClick={onBack}>
           ← Back
         </button>
-        <button className="primary" disabled={state !== 'off'} onClick={() => onApply(toSongTempo(bpm, ts), ts, firstBeat)}>
+        <button className="primary" disabled={state !== 'off'} onClick={onNext}>
           Next: write the notes →
         </button>
       </div>
-      <p className="muted hint">This puts the notes from your recording into the melody, replacing what was there. Undo brings it back.</p>
+      <p className="muted hint">The notes are written only once the beat is set, and written again if you come back and change it. This replaces the melody of this part; Undo brings it back.</p>
     </section>
   );
 }
