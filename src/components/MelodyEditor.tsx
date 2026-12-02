@@ -147,7 +147,9 @@ export function MelodyEditor({
     if (listen !== 'voice' || !voiceTake) await playNotes(notesBetween(from, to), meta.tempo * speed, to - from, () => {}, at);
     if (voice) {
       const recFrom = voiceTake.startAt + from / ticksPerSecond;
-      if (recFrom < recordingSeconds(voiceTake.rec)) void playRecording(voiceTake.rec, Math.max(0, recFrom), speed, undefined, undefined, at);
+      // Bar 1 can start before the recording does (a pickup): then the voice comes in a little later.
+      if (recFrom < recordingSeconds(voiceTake.rec))
+        void playRecording(voiceTake.rec, Math.max(0, recFrom), speed, undefined, undefined, at + Math.max(0, -recFrom) / speed);
     }
     if (me !== run.current) return;
     const leadMs = (at - ctx.currentTime) * 1000;

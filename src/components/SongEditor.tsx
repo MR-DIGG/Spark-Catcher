@@ -31,6 +31,7 @@ import { RecordStep } from './RecordStep';
 import { TempoStep } from './TempoStep';
 import { analyseRecording, type Take } from '../song/takes';
 import { transcribe } from '../song/transcribe';
+import { startBeforeFirstNote } from '../song/tempo';
 import { TICKS_PER_BEAT } from '../song/model';
 import type { Recording } from '../audio/recorder';
 import { downloadSong, fileBaseFor } from '../song/file';
@@ -135,11 +136,19 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
   }
 
   /** After the beat is found: sets the tempo, writes the notes into the section, and guesses the key. */
-  function applyBeat(tempo: number, timeSignature: [number, number], startAt: number) {
+  function applyBeat(tempo: number, timeSignature: [number, number], tappedStart: number) {
     if (!active || !take) return;
-    keepTake(active.id, { ...take, startAt });
     const meta = { ...song.meta, tempo, timeSignature };
     const barTicks = ticksPerBar(meta);
+    // Never cut off the start of the clip: notes sung before bar 1 move bar 1 back by whole bars.
+    const beatSeconds = 60 / tempo;
+    const startAt = startBeforeFirstNote(
+      tappedStart,
+      analyseRecording(take.rec).notes[0]?.start,
+      (barTicks / TICKS_PER_BEAT) * beatSeconds,
+      beatSeconds / 8,
+    );
+    keepTake(active.id, { ...take, startAt });
     const all = transcribe(analyseRecording(take.rec).frames, { tempo, startAt, grid: TICKS_PER_BEAT / 4, length: 256 * barTicks });
     const lastEnd = Math.max(0, ...all.notes.map((n) => n.tick + n.dur));
     const bars = Math.min(256, Math.max(1, Math.ceil(lastEnd / barTicks)));
