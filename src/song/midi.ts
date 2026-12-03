@@ -5,7 +5,7 @@
  * each can be muted or given a different sound there.
  */
 import { Midi } from '@tonejs/midi';
-import { TICKS_PER_BEAT, type Song } from './model';
+import { chordLow, TICKS_PER_BEAT, type Song } from './model';
 import { sectionLength } from './melody';
 import { chordPitches } from '../music/chords';
 import { saveFile } from './save';
@@ -36,7 +36,7 @@ export function songToMidi(song: Song): Uint8Array {
       melody.addNote({ midi: n.pitch, ticks: (offset + n.tick) * scale, durationTicks: n.dur * scale, velocity: 0.8 });
     }
     for (const c of section.chords) {
-      for (const pitch of chordPitches(c.symbol)) {
+      for (const pitch of chordPitches(c.symbol, chordLow(song.meta))) {
         chords.addNote({ midi: pitch, ticks: (offset + c.tick) * scale, durationTicks: c.dur * scale, velocity: 0.55 });
       }
     }

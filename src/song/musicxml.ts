@@ -131,6 +131,20 @@ const KINDS: Record<string, string> = {
   '7': 'dominant',
   maj7: 'major-seventh',
   m7: 'minor-seventh',
+  '6': 'major-sixth',
+  m6: 'minor-sixth',
+  '9': 'dominant-ninth',
+  m7b5: 'half-diminished',
+  add9: 'major',
+  madd9: 'minor',
+  '7sus4': 'suspended-fourth',
+};
+
+/** Notes added to a basic chord kind, as MusicXML <degree> elements: [degree, alter]. */
+const ADDED: Record<string, [number, number]> = {
+  add9: [9, 0],
+  madd9: [9, 0],
+  '7sus4': [7, -1],
 };
 
 export function escapeXml(text: string): string {
@@ -148,6 +162,9 @@ function harmonyXml(symbol: string, offset: number): string {
     '</root-step>' +
     (alter ? `<root-alter>${alter}</root-alter>` : '') +
     `</root><kind text="${escapeXml(c.suffix)}">${KINDS[c.suffix]}</kind>` +
+    (ADDED[c.suffix]
+      ? `<degree><degree-value>${ADDED[c.suffix][0]}</degree-value><degree-alter>${ADDED[c.suffix][1]}</degree-alter><degree-type>add</degree-type></degree>`
+      : '') +
     (offset ? `<offset>${offset}</offset>` : '') +
     '</harmony>'
   );

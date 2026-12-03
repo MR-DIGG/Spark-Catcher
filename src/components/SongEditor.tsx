@@ -244,7 +244,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
   const sectionName = (id: string) => song.sections.find((s) => s.id === id)?.name ?? '?';
 
   return (
-    <main className={`editor${step === 'melody' ? ' studio-mode' : ''}`}>
+    <main className={`editor${step === 'melody' || step === 'chords' ? ' studio-mode' : ''}`}>
       <header className="app-bar" data-tour="header">
         <button className="quiet back" title="All songs" onClick={closeEditor}>
           ← Songs
@@ -355,7 +355,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           </button>
         ))}
       </nav>
-      {(step === 'chords' || step === 'lyrics') && <div className="toolbar section-picker">{partPicker}</div>}
+      {step === 'lyrics' && <div className="toolbar section-picker">{partPicker}</div>}
 
       {step === 'record' && (
         <RecordStep
@@ -642,8 +642,11 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
 
       {active && step === 'chords' && (
         <ChordEditor
+          key={active.id}
           section={active}
           meta={song.meta}
+          header={partPicker}
+          onChangeOctave={(chordOctave) => setHistory((h) => record(h, updateMeta(h.present, { chordOctave })))}
           onChangeChords={(chords) => setHistory((h) => record(h, updateSection(h.present, active.id, { chords })))}
         />
       )}

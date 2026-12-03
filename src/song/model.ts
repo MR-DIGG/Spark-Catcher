@@ -61,6 +61,19 @@ export interface SongMeta {
   /** A key such as "C major" or "A minor"; empty until chosen. */
   key: string;
   genre: string;
+  /**
+   * The octave chords are played in (3 puts their root from C3 up, below
+   * middle C). Only changes how chords sound, never the notes or chords.
+   */
+  chordOctave?: number;
+}
+
+/** The octave chords sound in when none is chosen. */
+export const DEFAULT_CHORD_OCTAVE = 3;
+
+/** The lowest MIDI pitch of a chord's root in the song's chord octave. */
+export function chordLow(meta: Pick<SongMeta, 'chordOctave'>): number {
+  return 12 * ((meta.chordOctave ?? DEFAULT_CHORD_OCTAVE) + 1);
 }
 
 export interface Song {
@@ -239,6 +252,7 @@ export function parseSong(data: unknown): Song {
       ],
       key: str(m.key, 'meta.key'),
       genre: str(m.genre, 'meta.genre'),
+      ...(m.chordOctave !== undefined ? { chordOctave: int(m.chordOctave, 'meta.chordOctave', 1, 6) } : {}),
     },
     sections,
     form,
