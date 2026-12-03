@@ -7,7 +7,7 @@
 import { chordPitches, parseChord } from '../music/chords';
 import { chordAt } from '../music/harmony';
 import { ticksPerBar } from './melody';
-import { TICKS_PER_BEAT, type Section, type SectionType, type Song, type SongMeta } from './model';
+import { chordLow, TICKS_PER_BEAT, type Section, type SectionType, type Song, type SongMeta } from './model';
 
 export const PARTS = ['melody', 'piano', 'bass', 'drums', 'pad'] as const;
 export type Part = (typeof PARTS)[number];
@@ -133,6 +133,8 @@ export function arrangeSection(section: Section, meta: SongMeta, style: Style = 
   const energy = ENERGY[section.type];
   const out: Omit<Arrangement, 'melody'> = { piano: [], bass: [], drums: [], pad: [] };
   const chords = section.chords.filter((c) => c.tick < length && parseChord(c.symbol));
+  // Chords follow the song's chord octave (C3 by default puts the piano from G3).
+  const lift = chordLow(meta) - 48;
 
   // Places a bar's rhythm, also starting a note wherever a chord changes between positions.
   const place = (positions: [number, number][], barStart: number) => {
@@ -177,7 +179,7 @@ export function arrangeSection(section: Section, meta: SongMeta, style: Style = 
     // Piano.
     const pianoEvents = place(rhythm(m, style, 'piano'), barStart);
     pianoEvents.forEach((e, i) => {
-      const voicing = chordPitches(e.chord, 55);
+      const voicing = chordPitches(e.chord, 55 + lift);
       if (style === 'folk') {
         // Picked pattern: low note, then up and down through the chord.
         const order = [0, 1, 2, 1].map((k) => voicing[k % voicing.length]);
@@ -193,7 +195,7 @@ export function arrangeSection(section: Section, meta: SongMeta, style: Style = 
   if (style !== 'folk' || energy >= 0.8) {
     for (const c of chords) {
       const end = Math.min(c.tick + c.dur, length);
-      for (const pitch of chordPitches(c.symbol, 60)) out.pad.push({ tick: c.tick, dur: end - c.tick, pitch, velocity: 0.3 * energy });
+      for (const pitch of chordPitches(c.symbol, 60 + lift)) out.pad.push({ tick: c.tick, dur: end - c.tick, pitch, velocity: 0.3 * energy });
     }
   }
   return out;
@@ -221,8 +223,9 @@ export function arrangeSong(song: Song): { parts: Arrangement; length: number } 
   const lastChord = last && [...last.chords].filter((c) => parseChord(c.symbol) && c.tick < last.bars * barTicks).sort((a, b) => a.tick - b.tick).pop();
   if (lastChord) {
     const at = offset;
-    for (const pitch of chordPitches(lastChord.symbol, 55)) parts.piano.push({ tick: at, dur: barTicks, pitch, velocity: 0.5 });
-    for (const pitch of chordPitches(lastChord.symbol, 60)) parts.pad.push({ tick: at, dur: barTicks, pitch, velocity: 0.3 });
+    const lift = chordLow(song.meta) - 48;
+    for (const pitch of chordPitches(lastChord.symbol, 55 + lift)) parts.piano.push({ tick: at, dur: barTicks, pitch, velocity: 0.5 });
+    for (const pitch of chordPitches(lastChord.symbol, 60 + lift)) parts.pad.push({ tick: at, dur: barTicks, pitch, velocity: 0.3 });
     const root = rootPitch(lastChord.symbol, 36);
     if (root !== null) parts.bass.push({ tick: at, dur: barTicks, pitch: root, velocity: 0.7 });
     if (style !== 'folk') {

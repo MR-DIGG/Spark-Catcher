@@ -226,3 +226,16 @@ export function suggestChords(
   }
   return out;
 }
+
+/**
+ * The strong beats of a bar, in ticks from its start: always beat 1, and the
+ * middle beat in longer bars (beat 3 in 4/4, beat 4 in 6/8).
+ */
+export function strongBeats(beatsPerBar: number, beatTicks: number): number[] {
+  return beatsPerBar >= 4 ? [0, Math.ceil(beatsPerBar / 2) * beatTicks] : [0];
+}
+
+/** The index of the melody note sounding at a tick, or -1. */
+export function noteAt(melody: Note[], tick: number): number {
+  return melody.findIndex((n) => tick >= n.tick && tick < n.tick + n.dur);
+}

@@ -1220,3 +1220,336 @@ details.shortcuts .pop-panel {
 details.shortcuts .shortcut-list {
   min-width: 0;
 }
+
+/* ---- Step 4: chords studio ---------------------------------------------- */
+
+.small {
+  font-size: 0.82rem;
+}
+button.linklike {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.octave-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.octave-readout {
+  min-width: 92px;
+  font-size: 0.8rem;
+}
+.studio-bar.chord-tools {
+  background: var(--bg);
+  padding: 6px 12px;
+}
+.chord-tools button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.chord-body {
+  min-height: 0;
+}
+.bars-area {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+.bars-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.cbar {
+  display: flex;
+  flex-direction: column;
+  background: var(--roll-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.cbar.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.cbar.playing {
+  box-shadow: 0 0 0 2px var(--good);
+}
+.cbar-head {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  border-bottom: 1px solid var(--border);
+  background: var(--raised);
+}
+.cbar-num {
+  align-self: center;
+  font-size: 0.72rem;
+  color: var(--muted);
+  min-width: 18px;
+  text-align: center;
+}
+.cbar-chord {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.cbar-chord .chord-symbol {
+  font-size: 1.15rem;
+}
+.cbar-chord.empty .chord-symbol {
+  color: var(--muted);
+  font-weight: 400;
+}
+.cbar-chord.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.cbar-roll {
+  position: relative;
+  height: 140px;
+  cursor: pointer;
+}
+.chord-row {
+  position: absolute;
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+.beat-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--grid-beat);
+  pointer-events: none;
+}
+.beat-line.strong {
+  background: var(--grid-bar);
+}
+.cbar-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--good);
+  pointer-events: none;
+}
+.mnote {
+  position: absolute;
+  min-height: 6px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--note);
+  cursor: pointer;
+}
+.mnote.fit-chord,
+.mnote-key.fit-chord {
+  background: var(--good);
+}
+.mnote.fit-passing,
+.mnote-key.fit-passing {
+  background: var(--muted);
+}
+.mnote.fit-clash,
+.mnote-key.fit-clash {
+  background: var(--danger);
+}
+.mnote.strong {
+  box-shadow: 0 0 0 2px var(--text);
+  z-index: 1;
+}
+.mnote-key.strong {
+  border: 2px solid var(--text);
+}
+.mnote.focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cbar-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  padding: 3px 8px;
+  min-height: 24px;
+  border-top: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.cbar-notes .strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.chord-picker {
+  width: 360px;
+  flex-shrink: 0;
+  overflow: auto;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.picker-target {
+  line-height: 1.4;
+}
+.picker-tabs {
+  align-self: stretch;
+}
+.picker-tabs button {
+  flex: 1;
+}
+.picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.picker-body p {
+  margin: 0;
+}
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+  gap: 6px;
+}
+.chord-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 6px 8px;
+  text-align: left;
+  background: var(--raised);
+}
+.chord-tile.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.tile-notes {
+  display: flex;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.tile-notes .hit {
+  color: var(--accent);
+  font-weight: 700;
+}
+.tile-mood {
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.25;
+}
+.fit-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.fit-dot.good {
+  background: var(--good);
+}
+.fit-dot.ok {
+  background: var(--accent);
+}
+.fit-dot.clash {
+  background: var(--danger);
+}
+.flavours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.flavours button {
+  padding: 3px 8px;
+}
+.flavours button.on,
+.note-chords button.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.any-chord {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.any-chord input {
+  flex: 1;
+  min-width: 0;
+}
+.note-chords {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.note-chords button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 64px 48px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  padding: 5px 8px;
+  background: var(--raised);
+}
+.note-chords .muted {
+  font-size: 0.78rem;
+}
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.mnote-key {
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  border-radius: 2px;
+  margin-left: 6px;
+  border: 1px solid transparent;
+}
+.mnote-key.strong {
+  background: transparent;
+}
+@media (max-width: 900px) {
+  .chord-body {
+    flex-direction: column;
+  }
+  .chord-picker {
+    width: auto;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+  .chord-studio {
+    height: auto;
+  }
+}
