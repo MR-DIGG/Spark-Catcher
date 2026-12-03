@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { SECTION_TYPES, type SectionType, type Song } from '../song/model';
+import { SECTION_TYPES, type SectionType, type Note, type Song } from '../song/model';
 import { record, redo, startHistory, undo } from '../song/history';
 import { sectionLength, ticksPerBar, trimToLength } from '../song/melody';
 import { MelodyEditor } from './MelodyEditor';
@@ -177,6 +177,14 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         ? `Placed ${all.notes.length} notes over ${bars} bars. Pink notes are ones the app is unsure of. Changing the speed or grid now moves only the grid; your notes stay with your voice.`
         : 'No notes were heard. Try recording again a little louder, humming on “da” or “la”.',
     );
+  }
+  /** Puts the notes in the part, adding bars when a note is placed past its end. */
+  function growToFit(current: Song, id: string, melody: Note[]): Song {
+    const section = current.sections.find((s) => s.id === id);
+    const barTicks = ticksPerBar(current.meta);
+    const lastEnd = Math.max(0, ...melody.map((n) => n.tick + n.dur));
+    const bars = Math.min(256, Math.max(section?.bars ?? 1, Math.ceil(lastEnd / barTicks)));
+    return updateSection(current, id, bars !== section?.bars ? { melody, bars } : { melody });
   }
   /** A new time signature keeps every note where it is and only regroups the bars. */
   function changeTimeSignature(timeSignature: [number, number]) {
@@ -637,7 +645,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           }
           onTake={(t) => keepTake(active.id, t)}
           onRecordStep={() => goTo('record')}
-          onChangeNotes={(melody) => setHistory((h) => record(h, updateSection(h.present, active.id, { melody })))}
+          onChangeNotes={(melody) => setHistory((h) => record(h, growToFit(h.present, active.id, melody)))}
         />
       )}
 
