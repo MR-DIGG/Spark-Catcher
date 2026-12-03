@@ -37,6 +37,28 @@ export function snapNearest(tick: number, grid: number): number {
   return Math.round(tick / grid) * grid;
 }
 
+/**
+ * Lines notes up with the grid: each start and end moves to the nearest grid
+ * line, and no note gets shorter than one grid step. Only the chosen notes
+ * move (all of them when none are chosen).
+ */
+export function snapNotesToGrid(notes: Note[], grid: number, only?: Set<number>): Note[] {
+  const out = notes.map((n, i) => {
+    if (only && !only.has(i)) return n;
+    const tick = Math.max(0, snapNearest(n.tick, grid));
+    const end = snapNearest(n.tick + n.dur, grid);
+    return { ...n, tick, dur: Math.max(grid, end - tick) };
+  });
+  // Two notes that land on the same start and pitch become one.
+  const seen = new Set<string>();
+  return sortNotes(out).filter((n) => {
+    const k = `${n.tick}:${n.pitch}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n));
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Note, Section, SongMeta } from '../song/model';
 import { TICKS_PER_BEAT } from '../song/model';
-import { addNote, fitNote, GRID_OPTIONS, sectionLength, ticksPerBar } from '../song/melody';
+import { addNote, fitNote, GRID_OPTIONS, snapNotesToGrid, sectionLength, ticksPerBar } from '../song/melody';
 import type { Key } from '../music/theory';
 import { chordPitches } from '../music/chords';
 import { OCTAVE_DOWN_KEY, OCTAVE_UP_KEY, pitchForKey } from '../music/keyboard';
@@ -387,7 +387,7 @@ export function MelodyEditor({
   const busy = tapState !== 'off' || singState !== 'off';
   const toolHint: Record<RollTool, string> = {
     place: 'Place: click to add a note, drag a note to move it, drag its right edge to change its length.',
-    select: 'Select: click a note, or drag a box around several (Shift adds more, Ctrl+A selects all). Drag to move them; arrow keys nudge, Delete removes.',
+    select: 'Select: click a note, or drag a box around several (Shift adds more, Ctrl+A selects all). Drag to move them; arrow keys nudge, Q lines them up with the grid, Delete removes.',
     erase: 'Erase: click or drag across notes to remove them.',
     pan: 'Hand: drag to move around. The middle mouse button does this with any tool.',
   };
@@ -516,6 +516,14 @@ export function MelodyEditor({
                   {g.label}
                 </button>
               ))}
+              <button
+                className="pop-action"
+                title="Moves every note's start and end to the nearest grid line (press Q to do only the selected notes)"
+                disabled={!section.melody.length}
+                onClick={() => onChangeNotes(snapNotesToGrid(section.melody, grid))}
+              >
+                Line up all notes with the grid
+              </button>
             </div>
           </details>
           <details className="tool-pop">

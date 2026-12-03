@@ -9,6 +9,7 @@ import {
   LOWEST_PITCH,
   snapDown,
   snapNearest,
+  snapNotesToGrid,
   sortNotes,
 } from '../song/melody';
 import { isBlackKey, isInScale, pitchName, type Key } from '../music/theory';
@@ -386,6 +387,15 @@ export function PianoRoll(props: PianoRollProps) {
       return;
     }
     const sel = selected.filter((i) => i < notes.length);
+    // Q lines the selected notes (or every note) up with the grid.
+    if (e.key.toLowerCase() === 'q' && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      const chosen = sel.map((i) => notes[i]);
+      const list = snapNotesToGrid(notes, grid, sel.length ? new Set(sel) : undefined);
+      props.onCommit(list);
+      setSelected(chosen.map((n) => list.findIndex((m) => m.pitch === n.pitch && Math.abs(m.tick - n.tick) <= grid / 2)).filter((i) => i >= 0));
+      return;
+    }
     if (!sel.length) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();

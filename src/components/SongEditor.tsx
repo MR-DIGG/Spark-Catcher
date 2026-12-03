@@ -127,24 +127,45 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
     window.scrollTo?.({ top: 0 });
   }
 
-  /** Sets the tempo and beat, and places the notes from the recording on that grid (no key yet). */
+  /**
+   * Sets the tempo and beat. The first time, the notes are placed from the
+   * recording. After that the notes are never placed again: each one stays on
+   * the same moment of the voice and only the grid of bars and beats moves.
+   */
   function applyBeat(tempo: number, timeSignature: [number, number], tappedStart: number) {
     if (!active || !take) return;
     const meta = { ...song.meta, tempo, timeSignature };
     const barTicks = ticksPerBar(meta);
-    // Never cut off the start of the clip: notes sung before bar 1 move bar 1 back by whole bars.
     const beatSeconds = 60 / tempo;
-    const startAt = startBeforeFirstNote(
-      tappedStart,
-      analyseRecording(take.rec).notes[0]?.start,
-      (barTicks / TICKS_PER_BEAT) * beatSeconds,
-      beatSeconds / 8,
-    );
+    const oldStart = take.startAt;
+    const keep = oldStart !== null && (active.melody.length > 0 || active.chords.length > 0);
+    const secondsAt = (tick: number) => oldStart! + tick / ((song.meta.tempo * TICKS_PER_BEAT) / 60);
+    // Never cut off the start of the clip, or a note: bar 1 moves back by whole bars.
+    const sungFirst = analyseRecording(take.rec).notes[0]?.start;
+    const firstNote = keep && active.melody.length ? Math.min(sungFirst ?? Infinity, secondsAt(active.melody[0].tick)) : sungFirst;
+    const startAt = startBeforeFirstNote(tappedStart, firstNote, (barTicks / TICKS_PER_BEAT) * beatSeconds, beatSeconds / 8);
     keepTake(active.id, { ...take, startAt });
+    let next = updateMeta(song, { tempo, timeSignature });
+
+    if (keep) {
+      const ticksPerSecond = (tempo * TICKS_PER_BEAT) / 60;
+      const toTick = (tick: number) => Math.max(0, Math.round((secondsAt(tick) - startAt) * ticksPerSecond));
+      const retime = <T extends { tick: number; dur: number }>(n: T): T => {
+        const tick = toTick(n.tick);
+        return { ...n, tick, dur: Math.max(1, toTick(n.tick + n.dur) - tick) };
+      };
+      const melody = active.melody.map(retime);
+      const chords = active.chords.map(retime);
+      const lastEnd = Math.max(0, ...melody.map((n) => n.tick + n.dur), ...chords.map((c) => c.tick + c.dur));
+      const bars = Math.min(256, Math.max(1, Math.ceil(lastEnd / barTicks)));
+      next = updateSection(next, active.id, { bars, melody, chords });
+      setSong(next);
+      return;
+    }
+
     const all = transcribe(analyseRecording(take.rec).frames, { tempo, startAt, grid: TICKS_PER_BEAT / 4, length: 256 * barTicks });
     const lastEnd = Math.max(0, ...all.notes.map((n) => n.tick + n.dur));
     const bars = Math.min(256, Math.max(1, Math.ceil(lastEnd / barTicks)));
-    let next = updateMeta(song, { tempo, timeSignature });
     next = updateSection(next, active.id, {
       bars,
       melody: all.notes,
@@ -153,7 +174,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
     setSong(next);
     setMelodyNotice(
       all.notes.length
-        ? `Placed ${all.notes.length} notes over ${bars} bars. Pink notes are ones the app is unsure of.`
+        ? `Placed ${all.notes.length} notes over ${bars} bars. Pink notes are ones the app is unsure of. Changing the speed or grid now moves only the grid; your notes stay with your voice.`
         : 'No notes were heard. Try recording again a little louder, humming on “da” or “la”.',
     );
   }
