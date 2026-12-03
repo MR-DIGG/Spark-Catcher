@@ -25,11 +25,14 @@ export function BeatControls({
   take,
   meta,
   onBeat,
+  onTimeSignature,
 }: {
   take: Take;
   meta: SongMeta;
   /** Places the notes on this beat: song tempo (quarter notes per minute), beats per bar and where bar 1 is. */
   onBeat: (tempo: number, timeSignature: [number, number], startAt: number) => void;
+  /** Changes only the beats per bar: the notes already placed stay as they are. */
+  onTimeSignature: (timeSignature: [number, number]) => void;
 }) {
   const analysis = useMemo(() => analyseRecording(take.rec), [take.rec]);
   const detected = useMemo(() => detectBeat(onsetsOf(analysis.notes)), [analysis]);
@@ -50,12 +53,24 @@ export function BeatControls({
   const seconds = recordingSeconds(take.rec);
   const beat = 60 / bpm;
   const beatsPerBar = ts[0];
+  // In 6/8 and 12/8 the beat is an eighth note, so the speed range doubles.
+  const minBpm = MIN_BPM * (ts[1] / 4);
+  const maxBpm = MAX_BPM * (ts[1] / 4);
 
   // Place the notes again shortly after the beat changes (and straight away for a new recording).
   const beatRef = useRef(onBeat);
   beatRef.current = onBeat;
+  const tsRef = useRef(onTimeSignature);
+  tsRef.current = onTimeSignature;
+  /** Set when only the time signature changed, so the notes are kept instead of placed again. */
+  const tsOnly = useRef(false);
   const firstRun = useRef(true);
   useEffect(() => {
+    if (tsOnly.current) {
+      tsOnly.current = false;
+      if (!firstRun.current) tsRef.current(ts);
+      return;
+    }
     const apply = () => beatRef.current(toSongTempo(bpm, ts), ts, firstBeat);
     if (firstRun.current) {
       firstRun.current = false;
@@ -147,8 +162,8 @@ export function BeatControls({
         type="range"
         className="tempo-slider"
         aria-label="Speed in beats per minute"
-        min={MIN_BPM}
-        max={MAX_BPM}
+        min={minBpm}
+        max={maxBpm}
         step={0.5}
         value={bpm}
         onChange={(e) => setBpm(Number(e.target.value))}
@@ -157,19 +172,23 @@ export function BeatControls({
         type="number"
         aria-label="Beats per minute"
         className="bpm-input"
-        min={MIN_BPM}
-        max={MAX_BPM}
+        min={minBpm}
+        max={maxBpm}
         step={0.1}
         value={bpm}
         onChange={(e) => {
           const v = Number(e.target.value);
-          if (v >= MIN_BPM && v <= MAX_BPM) setBpm(v);
+          if (v >= minBpm && v <= maxBpm) setBpm(v);
         }}
       />
       <span className="muted">bpm</span>
       <select aria-label="Beats per bar" title="Beats per bar" value={ts.join('/')} onChange={(e) => {
         const [a, b] = e.target.value.split('/').map(Number);
-        setTs([a, b]);
+        const next: [number, number] = [a, b];
+        // Keep the same speed underneath, so every note stays where it is.
+        tsOnly.current = true;
+        setBpm(Math.round(fromSongTempo(toSongTempo(bpm, ts), next) * 10) / 10);
+        setTs(next);
       }}>
         {TIME_SIGNATURES.map((t) => (
           <option key={t}>{t}</option>

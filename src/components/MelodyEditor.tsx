@@ -387,7 +387,7 @@ export function MelodyEditor({
   const busy = tapState !== 'off' || singState !== 'off';
   const toolHint: Record<RollTool, string> = {
     place: 'Place: click to add a note, drag a note to move it, drag its right edge to change its length.',
-    select: 'Select: click a note to select it, drag to move it; arrow keys nudge, Delete removes.',
+    select: 'Select: click a note, or drag a box around several (Shift adds more, Ctrl+A selects all). Drag to move them; arrow keys nudge, Delete removes.',
     erase: 'Erase: click or drag across notes to remove them.',
     pan: 'Hand: drag to move around. The middle mouse button does this with any tool.',
   };
