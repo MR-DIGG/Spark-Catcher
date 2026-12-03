@@ -122,6 +122,39 @@ describe('PianoRoll', () => {
     expect(onCommit).toHaveBeenLastCalledWith([{ tick: 1920, dur: 480, pitch: P }]);
   });
 
+  it('copies, pastes, duplicates and moves notes an octave with the keyboard', () => {
+    const onCommit = vi.fn();
+    const P = HIGHEST_PITCH - 12;
+    render(<Harness tool="select" onCommit={onCommit} initial={[{ tick: 0, dur: 480, pitch: P }, { tick: 480, dur: 240, pitch: P - 2 }]} />);
+    const svg = screen.getByRole('application');
+    fireEvent.keyDown(svg, { key: 'a', ctrlKey: true });
+    fireEvent.keyDown(svg, { key: 'd', ctrlKey: true });
+    expect(onCommit).toHaveBeenLastCalledWith([
+      { tick: 0, dur: 480, pitch: P },
+      { tick: 480, dur: 240, pitch: P - 2 },
+      { tick: 720, dur: 480, pitch: P },
+      { tick: 1200, dur: 240, pitch: P - 2 },
+    ]);
+    // The copies are selected: Shift+Up moves them an octave.
+    fireEvent.keyDown(svg, { key: 'ArrowUp', shiftKey: true });
+    expect(onCommit.mock.lastCall![0].slice(2)).toEqual([
+      { tick: 720, dur: 480, pitch: P + 12 },
+      { tick: 1200, dur: 240, pitch: P + 10 },
+    ]);
+    // Cut removes them; paste puts them back at the playhead (0 here, replacing what starts there).
+    fireEvent.keyDown(svg, { key: 'x', ctrlKey: true });
+    expect(onCommit.mock.lastCall![0]).toHaveLength(2);
+    fireEvent.keyDown(svg, { key: 'v', ctrlKey: true });
+    expect(onCommit.mock.lastCall![0]).toContainEqual({ tick: 0, dur: 480, pitch: P + 12 });
+  });
+
+  it('removes a note on right-click', () => {
+    const onCommit = vi.fn();
+    render(<Harness onCommit={onCommit} initial={[{ tick: 0, dur: 480, pitch: HIGHEST_PITCH }]} />);
+    fireEvent.contextMenu(document.querySelector('.note')!);
+    expect(onCommit).toHaveBeenLastCalledWith([]);
+  });
+
   it('with scale lock, shows only the notes in the key', () => {
     render(<Harness scaleLock />);
     const labels = [...document.querySelectorAll('.key-label')].map((t) => t.textContent!.replace(/\d/g, ''));

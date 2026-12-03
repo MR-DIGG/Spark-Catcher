@@ -405,6 +405,34 @@ label.inline {
   opacity: 0.55;
   pointer-events: none;
 }
+.piano-roll .ruler {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  cursor: col-resize;
+}
+.piano-roll .ruler-bg,
+.piano-roll .ruler-corner {
+  fill: var(--raised);
+}
+.piano-roll .ruler-bar {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.piano-roll .ruler-label {
+  font-size: 10px;
+  fill: var(--muted);
+  pointer-events: none;
+}
+.piano-roll .playhead.seek {
+  opacity: 0.45;
+}
+.piano-roll .seek-mark {
+  fill: var(--muted);
+}
+.piano-roll .seek-mark.playing {
+  fill: var(--accent);
+}
 .piano-roll .past-end {
   fill: var(--bg);
   opacity: 0.45;
@@ -1161,4 +1189,34 @@ details.drop .pop-panel {
   font-size: 1.1rem;
   padding: 10px 22px;
   border-radius: 999px;
+}
+
+/* Keyboard shortcuts list */
+.shortcut-list {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  min-width: 300px;
+}
+.shortcut-list > div {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 8px;
+}
+.shortcut-list dt {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--accent);
+}
+.shortcut-list dd {
+  margin: 0;
+}
+details.shortcuts .pop-panel {
+  left: auto;
+  right: 0;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+}
+details.shortcuts .shortcut-list {
+  min-width: 0;
 }
