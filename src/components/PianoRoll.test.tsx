@@ -4,11 +4,11 @@ import { useState } from 'react';
 import type { Note } from '../song/model';
 import { parseKey } from '../music/theory';
 import { HIGHEST_PITCH } from '../song/melody';
-import { KEYS_WIDTH, PianoRoll, PX_PER_TICK, ROW_HEIGHT } from './PianoRoll';
+import { KEYS_WIDTH, PianoRoll, PX_PER_TICK, ROW_HEIGHT, type RollTool } from './PianoRoll';
 
 afterEach(cleanup);
 
-function Harness({ initial = [] as Note[], scaleLock = false, onCommit = vi.fn() }) {
+function Harness({ initial = [] as Note[], scaleLock = false, onCommit = vi.fn(), tool = undefined as RollTool | undefined }) {
   const [notes, setNotes] = useState(initial);
   return (
     <PianoRoll
@@ -26,6 +26,7 @@ function Harness({ initial = [] as Note[], scaleLock = false, onCommit = vi.fn()
         setNotes(n);
       }}
       onPreview={() => {}}
+      tool={tool}
     />
   );
 }
@@ -83,6 +84,42 @@ describe('PianoRoll', () => {
     fireEvent.pointerUp(svg, at(0, 0));
     fireEvent.keyDown(svg, { key: 'Delete' });
     expect(onCommit).toHaveBeenLastCalledWith([]);
+  });
+
+  it('with the select tool, a dragged box selects several notes, which then move and delete together', () => {
+    const onCommit = vi.fn();
+    const P = HIGHEST_PITCH;
+    render(
+      <Harness
+        tool="select"
+        onCommit={onCommit}
+        initial={[
+          { tick: 0, dur: 480, pitch: P },
+          { tick: 480, dur: 480, pitch: P - 1 },
+          { tick: 1920, dur: 480, pitch: P },
+        ]}
+      />,
+    );
+    const svg = screen.getByRole('application');
+    // Drag a box over the first two notes only.
+    fireEvent.pointerDown(rowCell(3), at(0, 3));
+    fireEvent.pointerMove(svg, at(1000, 0));
+    fireEvent.pointerUp(svg, at(1000, 0));
+    expect(document.querySelectorAll('.note.selected')).toHaveLength(2);
+    expect(onCommit).not.toHaveBeenCalled();
+    // Dragging one of them moves both, a beat later.
+    const notes = document.querySelectorAll('.note');
+    fireEvent.pointerDown(notes[0], at(0, 0));
+    fireEvent.pointerMove(svg, at(480, 0));
+    fireEvent.pointerUp(svg, at(480, 0));
+    expect(onCommit).toHaveBeenLastCalledWith([
+      { tick: 480, dur: 480, pitch: P },
+      { tick: 960, dur: 480, pitch: P - 1 },
+      { tick: 1920, dur: 480, pitch: P },
+    ]);
+    // Delete removes both selected notes.
+    fireEvent.keyDown(svg, { key: 'Delete' });
+    expect(onCommit).toHaveBeenLastCalledWith([{ tick: 1920, dur: 480, pitch: P }]);
   });
 
   it('with scale lock, shows only the notes in the key', () => {

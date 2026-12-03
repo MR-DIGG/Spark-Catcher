@@ -157,6 +157,16 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
         : 'No notes were heard. Try recording again a little louder, humming on “da” or “la”.',
     );
   }
+  /** A new time signature keeps every note where it is and only regroups the bars. */
+  function changeTimeSignature(timeSignature: [number, number]) {
+    if (!active) return;
+    const barTicks = ticksPerBar({ ...song.meta, timeSignature });
+    const lastEnd = Math.max(0, ...active.melody.map((n) => n.tick + n.dur));
+    const bars = Math.min(256, Math.max(1, Math.ceil(lastEnd / barTicks)));
+    let next = updateMeta(song, { timeSignature });
+    next = updateSection(next, active.id, { bars, chords: trimToLength(active.chords, bars * barTicks) });
+    setSong(next);
+  }
   // Save automatically shortly after each change.
   useEffect(() => {
     if (firstRender.current) {
@@ -602,7 +612,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
           status={melodyNotice}
           header={partPicker}
           beatStrip={
-            take ? <BeatControls key={`beat-${active.id}`} take={take} meta={song.meta} onBeat={applyBeat} /> : null
+            take ? <BeatControls key={`beat-${active.id}`} take={take} meta={song.meta} onBeat={applyBeat} onTimeSignature={changeTimeSignature} /> : null
           }
           onTake={(t) => keepTake(active.id, t)}
           onRecordStep={() => goTo('record')}
