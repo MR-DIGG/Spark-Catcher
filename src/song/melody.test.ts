@@ -68,3 +68,22 @@ describe('melody editing', () => {
     ]);
   });
 });
+
+describe('snapNotesToGrid', () => {
+  it('moves starts and ends to the nearest grid line, keeping at least one step', async () => {
+    const { snapNotesToGrid } = await import('./melody');
+    const notes = [
+      { tick: 130, dur: 200, pitch: 60 },
+      { tick: 470, dur: 20, pitch: 62 },
+      { tick: 1000, dur: 100, pitch: 64 },
+    ];
+    expect(snapNotesToGrid(notes, 120)).toEqual([
+      { tick: 120, dur: 240, pitch: 60 },
+      { tick: 480, dur: 120, pitch: 62 },
+      { tick: 960, dur: 120, pitch: 64 },
+    ]);
+    // Only the chosen notes move.
+    expect(snapNotesToGrid(notes, 120, new Set([1]))[1]).toEqual({ tick: 480, dur: 120, pitch: 62 });
+    expect(snapNotesToGrid(notes, 120, new Set([1]))[0]).toEqual(notes[0]);
+  });
+});
