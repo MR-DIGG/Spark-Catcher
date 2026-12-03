@@ -5,7 +5,7 @@ import { addNote, fitNote, GRID_OPTIONS, snapNotesToGrid, sectionLength, ticksPe
 import type { Key } from '../music/theory';
 import { chordPitches } from '../music/chords';
 import { OCTAVE_DOWN_KEY, OCTAVE_UP_KEY, pitchForKey } from '../music/keyboard';
-import { audioContext, playClicks, playNotes, previewPitch, stopPlayback } from '../audio/player';
+import { audioContext, playClicks, playClicksAt, playNotes, previewPitch, stopPlayback } from '../audio/player';
 import { listenToMidi, type MidiStatus } from '../audio/midiInput';
 import { tapsToNotes, type Tap } from '../song/tap';
 import {
@@ -35,6 +35,24 @@ const NOTE_LENGTHS = [
 ];
 
 /** Melody editing for one section: toolbar, playback and the piano roll. */
+const SHORTCUTS: [string, string][] = [
+  ['Space', 'Play or stop'],
+  ['V / P / E / H', 'Select, Place, Erase, Hand'],
+  ['Drag on bar numbers', 'Move the playhead'],
+  ['Drag on empty space', 'Select a box of notes (Select tool)'],
+  ['Shift + click', 'Add a note to the selection'],
+  ['Ctrl + A', 'Select all notes'],
+  ['Ctrl + C / X / V', 'Copy, cut, paste at the playhead'],
+  ['Ctrl + D', 'Duplicate the selection after itself'],
+  ['Arrow keys', 'Move selected notes'],
+  ['Shift + up / down', 'Move selected notes an octave'],
+  ['Q', 'Line up selected notes with the grid'],
+  ['Delete or right-click', 'Remove notes'],
+  ['Ctrl + Z / Ctrl + Y', 'Undo, redo'],
+  ['Ctrl + mouse wheel', 'Zoom in and out'],
+  ['Middle mouse drag', 'Move around'],
+];
+
 /** Empty bars shown after the end of the part, so notes can be placed past the recording. */
 const SPARE_BARS = 8;
 const MAX_BARS = 256;
@@ -88,6 +106,11 @@ export function MelodyEditor({
   const [showTrace, setShowTrace] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [listen, setListen] = useState<'both' | 'voice' | 'melody'>('both');
+  /** A click on every beat while playing. */
+  const [metronome, setMetronome] = useState(false);
+  /** Horizontal zoom: 1 is the normal width. */
+  const [zoom, setZoom] = useState(1);
+  const zoomBy = (factor: number) => setZoom((z) => Math.min(4, Math.max(0.25, Math.round(z * factor * 100) / 100)));
   /** Where playback starts, in ticks; moved with the scrubber. */
   const [scrub, setScrub] = useState(0);
   const recorder = useRef<ActiveRecording | null>(null);
@@ -169,6 +192,13 @@ export function MelodyEditor({
     const at = ctx.currentTime + 0.15;
     const voice = voiceTake && listen !== 'melody';
     if (listen !== 'voice' || !voiceTake) await playNotes(notesBetween(from, to), meta.tempo * speed, to - from, () => {}, at);
+    if (metronome) {
+      const clicks: { at: number; accent: boolean }[] = [];
+      for (let t = Math.ceil(from / beatTicks) * beatTicks; t < to; t += beatTicks) {
+        clicks.push({ at: at + (t - from) / ticksPerSecond / speed, accent: t % barTicks === 0 });
+      }
+      await playClicksAt(clicks);
+    }
     if (voice) {
       const recFrom = voiceTake.startAt + from / ticksPerSecond;
       // Bar 1 can start before the recording does (a pickup): then the voice comes in a little later.
@@ -195,6 +225,12 @@ export function MelodyEditor({
     step();
   }
   const playing = playhead !== null && tapState === 'off' && singState === 'off';
+  const togglePlayRef = useRef(() => {});
+  togglePlayRef.current = () => {
+    if (singState !== 'off') return;
+    if (playhead !== null) stop();
+    else void playFrom(scrub);
+  };
 
   /** Tap rhythm: one bar of count-in clicks, then each Space press over the section becomes a note. */
   async function startTapping() {
@@ -341,6 +377,12 @@ export function MelodyEditor({
       const target = e.target as HTMLElement;
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Space plays and stops, as in other music programs.
+      if (e.key === ' ' && !e.repeat) {
+        e.preventDefault();
+        togglePlayRef.current();
+        return;
+      }
       const t = tools[e.key.toLowerCase()];
       if (t) setTool(t);
     }
@@ -476,6 +518,29 @@ export function MelodyEditor({
             </button>
           ))}
         </div>
+        <button
+          className={`icon${metronome ? ' on' : ''}`}
+          aria-pressed={metronome}
+          title="Click on every beat while playing"
+          aria-label="Metronome"
+          onClick={() => {
+            setMetronome(!metronome);
+            if (playing) stop();
+          }}
+        >
+          𝅘𝅥
+        </button>
+        <div className="segmented" role="group" aria-label="Zoom">
+          <button title="Zoom out (Ctrl + mouse wheel)" aria-label="Zoom out" disabled={zoom <= 0.25} onClick={() => zoomBy(0.8)}>
+            −
+          </button>
+          <button title="Normal zoom" aria-label="Normal zoom" onClick={() => setZoom(1)}>
+            {Math.round(zoom * 100)}%
+          </button>
+          <button title="Zoom in (Ctrl + mouse wheel)" aria-label="Zoom in" disabled={zoom >= 4} onClick={() => zoomBy(1.25)}>
+            +
+          </button>
+        </div>
         <div className="segmented" role="group" aria-label="Playback speed">
           {[1, 0.75, 0.5].map((v) => (
             <button key={v} className={speed === v ? 'on' : ''} aria-pressed={speed === v} onClick={() => setSpeed(v)}>
@@ -483,6 +548,22 @@ export function MelodyEditor({
             </button>
           ))}
         </div>
+        <details className="tool-pop drop shortcuts">
+          <summary className="chip" title="Keyboard shortcuts">
+            ⌨ Keys
+          </summary>
+          <div className="pop-panel">
+            <p className="pop-title">Shortcuts</p>
+            <dl className="shortcut-list">
+              {SHORTCUTS.map(([k, what]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{what}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </details>
       </div>
       {beatStrip && <div className="studio-bar beat-bar">{beatStrip}</div>}
       <div className="studio-body">
@@ -609,9 +690,12 @@ export function MelodyEditor({
             grid={grid}
             noteLength={noteLength}
             musicKey={musicKey}
-            pxPerTick={PX_PER_SECOND / ticksPerSecond}
+            pxPerTick={(PX_PER_SECOND * zoom) / ticksPerSecond}
             scaleLock={scaleLock}
-            playheadTick={playhead ?? (scrub > 0 ? scrub : null)}
+            playheadTick={playhead}
+            seekTick={scrub}
+            onSeek={jump}
+            onZoom={zoomBy}
             cursorTick={typing ? cursor : null}
             onCursor={typing ? setCursor : undefined}
             onCommit={onChangeNotes}

@@ -137,10 +137,12 @@ export function BeatControls({
     const down = (e: globalThis.KeyboardEvent) => {
       if (e.key !== ' ' || e.repeat) return;
       e.preventDefault();
+      // Tapping owns the Space bar: it must not also start or stop playback.
+      e.stopPropagation();
       tapRef.current();
     };
-    window.addEventListener('keydown', down);
-    return () => window.removeEventListener('keydown', down);
+    window.addEventListener('keydown', down, { capture: true });
+    return () => window.removeEventListener('keydown', down, { capture: true });
   }, [state]);
 
   function detect() {

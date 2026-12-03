@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Chord, Note } from '../song/model';
 import { chordAt, noteFit } from '../music/harmony';
 import type { TracePoint } from '../song/transcribe';
@@ -53,7 +53,17 @@ export interface PianoRollProps {
   tool?: RollTool;
   /** Fill the height of the parent instead of a fixed-height box. */
   fill?: boolean;
+  /** When set, a ruler of bar numbers sits on top; clicking or dragging on it moves the playhead here. */
+  onSeek?: (tick: number) => void;
+  /** Where playback will start (shown on the ruler), and where pasted notes go. */
+  seekTick?: number;
+  /** Ctrl + mouse wheel zooms: called with how much to zoom by. */
+  onZoom?: (factor: number) => void;
 }
+
+/** Notes copied with Ctrl+C, kept between sections, with the first one starting at tick 0. */
+let clipboard: Note[] = [];
+const RULER_HEIGHT = 20;
 
 export type RollTool = 'place' | 'select' | 'erase' | 'pan';
 
@@ -144,6 +154,53 @@ export function PianoRoll(props: PianoRollProps) {
 
   const tool = props.tool ?? 'place';
 
+  // Ctrl + wheel zooms around the mouse; needs a listener that may cancel the browser's own page zoom.
+  const zoomRef = useRef(props.onZoom);
+  zoomRef.current = props.onZoom;
+  /** The tick under the mouse when zooming, and where it was on screen, so it stays put. */
+  const zoomAnchor = useRef<{ tick: number; offset: number } | null>(null);
+  const pxRef = useRef(PX);
+  pxRef.current = PX;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !zoomRef.current) return;
+      e.preventDefault();
+      const offset = e.clientX - el.getBoundingClientRect().left;
+      zoomAnchor.current = { tick: (el.scrollLeft + offset - KEYS_WIDTH) / pxRef.current, offset };
+      zoomRef.current(e.deltaY < 0 ? 1.25 : 0.8);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+  // After a zoom, scroll so the same moment stays under the mouse (or the playhead stays in view).
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const a = zoomAnchor.current;
+    zoomAnchor.current = null;
+    if (!el || !a) return;
+    el.scrollLeft = Math.max(0, KEYS_WIDTH + a.tick * PX - a.offset);
+  }, [PX]);
+
+  // Keep the playhead in view while playing.
+  useEffect(() => {
+    const el = scrollRef.current;
+    const t = props.playheadTick;
+    if (!el || t == null) return;
+    const x = KEYS_WIDTH + t * PX;
+    if (x < el.scrollLeft + KEYS_WIDTH || x > el.scrollLeft + el.clientWidth - 40) {
+      el.scrollLeft = Math.max(0, x - KEYS_WIDTH - el.clientWidth * 0.15);
+    }
+  }, [props.playheadTick, PX]);
+
+  /** Moves the playhead to where the ruler was clicked. */
+  function seekFromRuler(e: PointerEvent<SVGSVGElement>) {
+    if (!props.onSeek) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left - KEYS_WIDTH;
+    props.onSeek(Math.max(0, Math.min(lengthTicks - grid, snapNearest(x / PX, grid))));
+  }
   function onPanStart(e: PointerEvent<HTMLDivElement>) {
     if (!(e.button === 1 || (e.button === 0 && tool === 'pan'))) return;
     // Clicking a piano key still plays it with the hand tool.
@@ -389,6 +446,54 @@ export function PianoRoll(props: PianoRollProps) {
       return;
     }
     const sel = selected.filter((i) => i < notes.length);
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    // Copy, cut, paste and duplicate, as in other programs.
+    if (mod && (k === 'c' || k === 'x') && sel.length) {
+      e.preventDefault();
+      const chosen = sortNotes(sel.map((i) => notes[i]));
+      const first = chosen[0].tick;
+      clipboard = chosen.map((n) => ({ ...n, tick: n.tick - first }));
+      if (k === 'x') remove(sel);
+      return;
+    }
+    if (mod && (k === 'v' || k === 'd')) {
+      let copied = clipboard;
+      let at = props.seekTick ?? 0;
+      if (k === 'd') {
+        // Duplicate: a copy of the selection straight after it.
+        if (!sel.length) return;
+        const chosen = sortNotes(sel.map((i) => notes[i]));
+        const first = chosen[0].tick;
+        const end = Math.max(...chosen.map((n) => n.tick + n.dur));
+        copied = chosen.map((n) => ({ ...n, tick: n.tick - first }));
+        at = first + Math.ceil((end - first) / grid) * grid;
+      }
+      if (!copied.length) return;
+      e.preventDefault();
+      const pasted = copied
+        .map((n) => ({ ...n, tick: n.tick + at }))
+        .filter((n) => n.tick < lengthTicks)
+        .map((n) => fitNote(n, lengthTicks, grid));
+      let list = notes;
+      for (const n of pasted) list = addNote(list, n).notes;
+      props.onCommit(list);
+      setSelected(pasted.map((n) => list.indexOf(n)).filter((i) => i >= 0));
+      return;
+    }
+    // Shift + up or down moves the selected notes a whole octave.
+    if (e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && sel.length) {
+      e.preventDefault();
+      const step = e.key === 'ArrowUp' ? 12 : -12;
+      if (sel.some((i) => notes[i].pitch + step > HIGHEST_PITCH || notes[i].pitch + step < LOWEST_PITCH)) return;
+      const moved = sel.map((i) => confirmed({ ...notes[i], pitch: notes[i].pitch + step }));
+      const replaced = new Map(sel.map((i, j) => [i, moved[j]] as [number, Note]));
+      const list = sortNotes(notes.map((n, i) => replaced.get(i) ?? n));
+      props.onCommit(list);
+      if (sel.length === 1) props.onPreview(moved[0].pitch);
+      setSelected(moved.map((n) => list.indexOf(n)));
+      return;
+    }
     // Q lines the selected notes (or every note) up with the grid.
     if (e.key.toLowerCase() === 'q' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
@@ -454,6 +559,18 @@ export function PianoRoll(props: PianoRollProps) {
   }
 
   const flats = musicKey?.flats ?? false;
+  // Bar numbers for the ruler, with a tick at each bar.
+  const barLines = [];
+  for (let t = 0, b = 1; t < lengthTicks; t += ticksPerBar, b++) {
+    barLines.push(
+      <g key={t}>
+        <line className="ruler-bar" x1={t * PX} x2={t * PX} y1={8} y2={RULER_HEIGHT} />
+        <text className="ruler-label" x={t * PX + 4} y={14}>
+          {b}
+        </text>
+      </g>,
+    );
+  }
 
   return (
     <div
@@ -470,13 +587,45 @@ export function PianoRoll(props: PianoRollProps) {
       }}
       onAuxClick={(e) => e.preventDefault()}
     >
+      {props.onSeek && (
+        <svg
+          className="ruler"
+          width={KEYS_WIDTH + width}
+          height={RULER_HEIGHT}
+          aria-label="Bar numbers. Click to move the playhead."
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            seekFromRuler(e);
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons === 1) seekFromRuler(e);
+          }}
+        >
+          <g transform={`translate(${KEYS_WIDTH},0)`}>
+            <rect className="ruler-bg" x={0} y={0} width={width} height={RULER_HEIGHT} />
+            {barLines}
+            {props.endTick != null && props.endTick < lengthTicks && (
+              <rect className="past-end" x={props.endTick * PX} y={0} width={(lengthTicks - props.endTick) * PX} height={RULER_HEIGHT} />
+            )}
+            {props.seekTick != null && props.playheadTick == null && (
+              <path className="seek-mark" d={`M${props.seekTick * PX - 5} 4 L${props.seekTick * PX + 5} 4 L${props.seekTick * PX} 12 Z`} />
+            )}
+            {props.playheadTick != null && (
+              <path className="seek-mark playing" d={`M${props.playheadTick * PX - 5} 4 L${props.playheadTick * PX + 5} 4 L${props.playheadTick * PX} 12 Z`} />
+            )}
+          </g>
+          <rect className="ruler-corner" x={scrollX} y={0} width={KEYS_WIDTH} height={RULER_HEIGHT} />
+        </svg>
+      )}
       <svg
         ref={svgRef}
         width={KEYS_WIDTH + width}
         height={height}
         tabIndex={0}
         role="application"
-        aria-label="Piano roll. Click to add a note; drag to move; drag the right edge to lengthen; With the select tool, drag a box to select several notes. Shift-click adds a note. Delete removes the selected notes; arrow keys move them."
+        aria-label="Piano roll. Click to add a note; drag to move; drag the right edge to lengthen; With the select tool, drag a box to select several notes. Shift-click adds a note. Delete or right-click removes; arrow keys move, Shift with up or down moves an octave; Ctrl+C, X, V and D copy, cut, paste at the playhead and duplicate."
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
@@ -502,7 +651,7 @@ export function PianoRoll(props: PianoRollProps) {
               </>
             )}
           </g>
-          {barLabels}
+          {!props.onSeek && barLabels}
           {shown.map((n, i) => {
             const chord = props.chords ? chordAt(props.chords, n.tick) : null;
             const fit = chord ? noteFit(n, chord.symbol, musicKey, beatTicks) : null;
@@ -526,6 +675,11 @@ export function PianoRoll(props: PianoRollProps) {
                     if (tool === 'erase' && e.buttons === 1) remove([i]);
                   }}
                   onDoubleClick={() => remove([i])}
+                  onContextMenu={(e) => {
+                    // Right-click removes a note, as in most music programs.
+                    e.preventDefault();
+                    remove([i]);
+                  }}
                 />
                 {n.syllable && (
                   <text className="syllable" x={n.tick * PX + 3} y={rowOf(n.pitch) * ROW_HEIGHT + 12}>
@@ -554,6 +708,9 @@ export function PianoRoll(props: PianoRollProps) {
               y1={0}
               y2={height}
             />
+          )}
+          {props.playheadTick === null && props.seekTick != null && props.seekTick > 0 && (
+            <line className="playhead seek" x1={props.seekTick * PX} x2={props.seekTick * PX} y1={0} y2={height} />
           )}
           {props.playheadTick !== null && (
             <line
