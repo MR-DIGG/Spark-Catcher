@@ -405,6 +405,17 @@ label.inline {
   opacity: 0.55;
   pointer-events: none;
 }
+.piano-roll .past-end {
+  fill: var(--bg);
+  opacity: 0.45;
+  pointer-events: none;
+}
+.piano-roll .part-end {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
 .piano-roll .marquee {
   fill: var(--accent-soft);
   stroke: var(--note-selected);

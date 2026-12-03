@@ -35,6 +35,10 @@ const NOTE_LENGTHS = [
 ];
 
 /** Melody editing for one section: toolbar, playback and the piano roll. */
+/** Empty bars shown after the end of the part, so notes can be placed past the recording. */
+const SPARE_BARS = 8;
+const MAX_BARS = 256;
+
 export function MelodyEditor({
   section,
   meta,
@@ -106,6 +110,8 @@ export function MelodyEditor({
   const beatTicks = Math.round(TICKS_PER_BEAT * (4 / meta.timeSignature[1]));
 
   const barTicks = ticksPerBar(meta);
+  /** Room to keep writing past the end of the part: the part grows as notes are placed there. */
+  const room = Math.min(MAX_BARS * barTicks, length + SPARE_BARS * barTicks);
   const ticksPerSecond = (meta.tempo / 60) * TICKS_PER_BEAT;
 
   function stop() {
@@ -303,11 +309,11 @@ export function MelodyEditor({
 
   /** Adds a typed or played note at the cursor and moves the cursor on. */
   function enterPitch(pitch: number) {
-    if (cursor >= length) return;
-    const note = fitNote({ tick: cursor, dur: noteLength, pitch }, length, grid);
+    if (cursor >= room) return;
+    const note = fitNote({ tick: cursor, dur: noteLength, pitch }, room, grid);
     onChangeNotes(addNote(latest.current.melody, note).notes);
     void previewPitch(pitch);
-    setCursor(Math.min(length, note.tick + note.dur));
+    setCursor(Math.min(room, note.tick + note.dur));
   }
   const enterRef = useRef(enterPitch);
   enterRef.current = enterPitch;
@@ -369,9 +375,9 @@ export function MelodyEditor({
       if (key === OCTAVE_DOWN_KEY || key === OCTAVE_UP_KEY) {
         setOctave((o) => Math.min(7, Math.max(1, o + (key === OCTAVE_UP_KEY ? 1 : -1))));
       } else if (key === ' ') {
-        setCursor((c) => Math.min(length - grid, c + noteLength));
+        setCursor((c) => Math.min(room - grid, c + noteLength));
       } else if (key === 'arrowleft' || key === 'arrowright') {
-        setCursor((c) => Math.min(length - grid, Math.max(0, c + (key === 'arrowleft' ? -grid : grid))));
+        setCursor((c) => Math.min(room - grid, Math.max(0, c + (key === 'arrowleft' ? -grid : grid))));
       } else {
         const pitch = pitchForKey(key, octave, musicKey, scaleLock);
         if (pitch === null) return;
@@ -596,7 +602,8 @@ export function MelodyEditor({
         <div className="studio-canvas">
           <PianoRoll
             notes={section.melody}
-            lengthTicks={length}
+            lengthTicks={room}
+            endTick={length}
             ticksPerBar={barTicks}
             beatTicks={beatTicks}
             grid={grid}

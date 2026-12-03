@@ -23,6 +23,8 @@ const RESIZE_HANDLE_PX = 6;
 export interface PianoRollProps {
   notes: Note[];
   lengthTicks: number;
+  /** Where the part ends, when the roll shows spare room after it; the room after it is shaded. */
+  endTick?: number;
   ticksPerBar: number;
   beatTicks: number;
   grid: number;
@@ -493,6 +495,12 @@ export function PianoRoll(props: PianoRollProps) {
               />
             ))}
             {lines}
+            {props.endTick != null && props.endTick < lengthTicks && (
+              <>
+                <rect className="past-end" x={props.endTick * PX} y={0} width={(lengthTicks - props.endTick) * PX} height={height} />
+                <line className="part-end" x1={props.endTick * PX} x2={props.endTick * PX} y1={0} y2={height} />
+              </>
+            )}
           </g>
           {barLabels}
           {shown.map((n, i) => {
