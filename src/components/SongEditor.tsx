@@ -26,7 +26,7 @@ import {
   updateMeta,
   updateSection,
 } from '../song/edit';
-import { loadRecordings, saveRecording, saveSong } from '../song/storage';
+import { loadRecordings, loadSong, saveRecording, saveSong } from '../song/storage';
 import { RecordStep } from './RecordStep';
 import { BeatControls } from './BeatControls';
 import { analyseRecording, type Take } from '../song/takes';
@@ -38,6 +38,7 @@ import { downloadSong, fileBaseFor } from '../song/file';
 import { KEYS } from '../song/keys';
 import { guessKey } from '../music/harmony';
 import { setKeyOwner } from '../keys';
+import { desktop } from '../desktop';
 
 const AUTOSAVE_DELAY_MS = 600;
 
@@ -62,7 +63,16 @@ type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
  * The song screen: song details, sections, song order and the melody editor.
  * Every change can be undone; changes save automatically.
  */
-export function SongEditor({ initial, onClose }: { initial: Song; onClose: () => void }) {
+export function SongEditor({
+  initial,
+  onClose,
+  openRequest,
+}: {
+  initial: Song;
+  onClose: () => void;
+  /** A workspace to show, asked for from outside (Truly's open_in_studio). `n` changes on each request. */
+  openRequest?: { workspace: string | null; n: number };
+}) {
   const [history, setHistory] = useState(() => startHistory(initial));
   const song = history.present;
   const setSong = (next: Song) => setHistory((h) => record(h, next));
@@ -119,6 +129,43 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
       .catch(() => {});
   }, [initial.id]);
 
+  // In the PC app, Truly can change this song while it is open. Her change
+  // comes in as one more step, so Undo takes it back like any other edit.
+  const latest = useRef({ song, saveState });
+  const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  latest.current = { song, saveState };
+  useEffect(() => {
+    const pc = desktop();
+    if (!pc) return;
+    const stopChanged = pc.onSongsChanged((ids) => {
+      if (!ids.includes(initial.id)) return;
+      loadSong(initial.id)
+        .then((fresh) => {
+          if (!fresh) return;
+          setHistory((h) => record(h, fresh));
+          return loadRecordings(initial.id).then((all) =>
+            setTakes(Object.fromEntries(all.map((r) => [r.sectionId, { rec: { samples: r.samples, sampleRate: r.sampleRate }, startAt: r.startAt }]))),
+          );
+        })
+        .catch(() => {});
+    });
+    // Before Truly changes a song, unsaved edits are saved so nothing is lost.
+    const stopFlush = pc.onFlush(async () => {
+      if (autosaveTimer.current) {
+        clearTimeout(autosaveTimer.current);
+        autosaveTimer.current = null;
+      }
+      if (latest.current.saveState !== 'saved') {
+        await saveSong(latest.current.song);
+        setSaveState('saved');
+      }
+    });
+    return () => {
+      stopChanged();
+      stopFlush();
+    };
+  }, [initial.id]);
+
   function keepTake(sectionId: string, t: Take) {
     setTakes((all) => ({ ...all, [sectionId]: t }));
     saveRecording({ sectionId, songId: song.id, samples: t.rec.samples, sampleRate: t.rec.sampleRate, startAt: t.startAt }).catch(() =>
@@ -152,6 +199,13 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
     setSide(ws);
     setKeyPane('side');
   }
+  useEffect(() => {
+    if (!openRequest?.workspace) return;
+    const ws = WORKSPACES.find((w) => w.id === openRequest.workspace)?.id;
+    if (ws) open(ws);
+    // Only a new request opens a workspace.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest?.n]);
   function toggleSplit() {
     if (side) setSide(null);
     else openBeside(main === 'lyrics' ? 'melody' : 'lyrics');
@@ -225,11 +279,13 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
     }
     setSaveState('unsaved');
     const timer = setTimeout(() => {
+      autosaveTimer.current = null;
       setSaveState('saving');
       saveSong(song)
         .then(() => setSaveState('saved'))
         .catch(() => setSaveState('error'));
     }, AUTOSAVE_DELAY_MS);
+    autosaveTimer.current = timer;
     return () => clearTimeout(timer);
   }, [song]);
 
