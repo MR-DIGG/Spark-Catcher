@@ -1,0 +1,42 @@
+name: Windows app
+
+# Builds the Spark Catcher Studio installer for Windows, starts the app the
+# way Truly does and checks it answers, then (on main) puts the installer on
+# the "Spark Catcher Studio (latest)" release page for download.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:win
+      - name: Start the installed app like Truly does and run commands
+        shell: bash
+        run: node scripts/smoke-desktop.mjs "release/win-unpacked/Spark Catcher Studio.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spark-Catcher-Studio-Setup
+          path: release/Spark-Catcher-Studio-Setup.exe
+      - name: Publish the installer
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view desktop-latest >/dev/null 2>&1 || gh release create desktop-latest --title "Spark Catcher Studio (latest)" --notes "The latest Spark Catcher Studio for Windows. Download Spark-Catcher-Studio-Setup.exe and open it to install."
+          gh release upload desktop-latest release/Spark-Catcher-Studio-Setup.exe --clobber
+          gh release edit desktop-latest --notes "The latest Spark Catcher Studio for Windows, built from ${GITHUB_SHA::7}. Download Spark-Catcher-Studio-Setup.exe and open it to install."

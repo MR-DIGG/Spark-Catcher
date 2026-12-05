@@ -1,36 +1,73 @@
 {
-  "name": "spark-catcher",
+  "name": "spark-catcher-studio",
   "private": true,
-  "version": "0.1.0",
-  "description": "Turn a song idea into a written song project",
+  "version": "1.0.0",
+  "description": "Spark Catcher Studio: turn a song idea into a written song project",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:desktop": "npm run build && node scripts/build-electron.mjs",
+    "desktop": "npm run build:desktop && electron .",
+    "dist:win": "npm run build:desktop && electron-builder --win nsis --publish never",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "build:single": "node scripts/build-single-file.mjs"
-  },
-  "dependencies": {
-    "@anthropic-ai/sdk": "1.9.0",
-    "@tonejs/midi": "^2.0.28",
-    "idb": "^8.0.4",
-    "opensheetmusicdisplay": "2.3.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "tone": "^15.1.22"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p electron",
+    "build:single": "node scripts/build-single-file.mjs",
+    "smoke:desktop": "node scripts/smoke-desktop.mjs"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "1.9.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
+    "@tonejs/midi": "^2.0.28",
+    "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.8",
+    "idb": "^8.0.4",
     "jsdom": "^31.0.1",
+    "opensheetmusicdisplay": "2.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "smol-toml": "^1.9.1",
+    "tone": "^15.1.22",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
+  },
+  "productName": "Spark Catcher Studio",
+  "main": "dist-electron/main.cjs",
+  "author": "Spark Catcher",
+  "build": {
+    "appId": "studio.sparkcatcher.app",
+    "productName": "Spark Catcher Studio",
+    "artifactName": "Spark-Catcher-Studio-Setup.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Spark Catcher Studio"
+    }
   }
 }

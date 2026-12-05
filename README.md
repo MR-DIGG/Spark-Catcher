@@ -7,7 +7,7 @@ under Song settings in the top bar.
 
 (Formerly Musicality. Saved data and song files keep the old `musicality` names so nothing is lost.)
 
-A browser app that helps turn a song idea (a hummed melody, a riff, a lyric) into a
+A Windows PC app that helps turn a song idea (a hummed melody, a riff, a lyric) into a
 written song: melody, chords, lyrics and song structure, delivered as a lead sheet
 and MIDI.
 
@@ -43,6 +43,26 @@ only speed that up.
   each note's pitch.
 - Loop one bar while editing, hearing changes on each repeat.
 
+## The PC app
+
+Spark Catcher Studio is a Windows program (built with Electron around the same
+studio page). Download the installer, **Spark-Catcher-Studio-Setup.exe**, from the
+"Spark Catcher Studio (latest)" release on GitHub; every change to `main` builds a new one.
+
+- **Songs are files** in `Documents\Spark Catcher\Songs`, one `.musicality.json` per
+  song, with `Recordings`, `Versions` (earlier versions, for undo), `Trash` and
+  `Exports` folders beside them. Deleting a song moves it to the Trash; the
+  library's Trash list brings it back.
+- **Moving songs from the browser version:** open the old web version, press
+  "Save all songs (for the PC app)", then in the PC app press "Open song file…" and
+  pick the saved file. Songs and recordings come across.
+- **Truly**, Ian's assistant on the same PC, can use the app. Started with
+  `--truly-background`, the app shows only a tray icon and answers Truly on
+  `http://127.0.0.1:7461`. It writes its connection file into
+  `Documents\Claude\Projects\Truly\connections\spark_catcher_studio\` with a
+  secret made on first start. The 29 commands are listed in `electron/truly/spec.ts`
+  and run in `electron/truly/commands.ts`.
+
 ## Running it
 
 You need [Node.js](https://nodejs.org/) 20 or newer.
@@ -52,6 +72,9 @@ npm install      # once, downloads the libraries
 npm run dev      # starts the app at http://localhost:5173
 npm test         # runs the automated tests
 npm run build    # makes the publishable app in dist/
+npm run desktop  # builds and opens the PC app
+npm run dist:win # makes the Windows installer in release/ (on Windows)
+npm run smoke:desktop  # starts the PC app like Truly does and runs some commands
 ```
 
 ## How the code is organised
@@ -63,7 +86,9 @@ npm run build    # makes the publishable app in dist/
 | `src/music/theory.ts`, `chords.ts`, `keyboard.ts` | Keys, scales, note names, chords, and typing notes |
 | `src/song/midi.ts` | MIDI export |
 | `src/audio/player.ts` | Sound, using Tone.js |
-| `src/song/storage.ts` | Saving songs in the browser |
+| `src/song/storage.ts` | Saving songs (files in the PC app, the browser's storage otherwise) |
+| `src/desktop.ts` | The page's bridge to the PC app |
+| `electron/` | The PC app: window, tray, song folder (`store.ts`) and the Truly connection (`truly/`) |
 | `src/song/file.ts` | Downloading and opening song files |
 | `src/components/` | The screens you see |
 
