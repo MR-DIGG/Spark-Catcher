@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ownsKeys } from '../keys';
 import type { Note, Section, SongMeta } from '../song/model';
 import { TICKS_PER_BEAT } from '../song/model';
 import { addNote, fitNote, GRID_OPTIONS, snapNotesToGrid, sectionLength, ticksPerBar } from '../song/melody';
@@ -76,7 +77,7 @@ export function MelodyEditor({
   /** This section's recording, if it has one. */
   take: Take | null;
   onTake: (take: Take) => void;
-  /** Goes to step 1 to record or open a recording for this section. */
+  /** Opens Capture to record or open a recording for this section. */
   onRecordStep: () => void;
   /** A message to show first, such as how many notes were heard. */
   notice?: string | null;
@@ -89,6 +90,8 @@ export function MelodyEditor({
   /** A line about the notes, such as how many were placed. */
   status?: string | null;
 }) {
+  /** The editor on screen, to tell whether it has the keyboard in split view. */
+  const rootRef = useRef<HTMLElement>(null);
   const [grid, setGrid] = useState<number>(TICKS_PER_BEAT / 4);
   const [noteLength, setNoteLength] = useState<number>(TICKS_PER_BEAT);
   const scaleLock = false;
@@ -127,7 +130,7 @@ export function MelodyEditor({
   const latest = useRef(section);
   latest.current = section;
 
-  // The melody step works with all 12 notes: the key comes later (step 3), once the tune is down.
+  // The melody step works with all 12 notes: the key comes later, once the tune is down.
   const musicKey = null as Key | null;
   const length = sectionLength(section, meta);
   const beatTicks = Math.round(TICKS_PER_BEAT * (4 / meta.timeSignature[1]));
@@ -377,6 +380,7 @@ export function MelodyEditor({
       const target = e.target as HTMLElement;
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!ownsKeys(rootRef.current)) return;
       // Space plays and stops, as in other music programs.
       if (e.key === ' ' && !e.repeat) {
         e.preventDefault();
@@ -413,6 +417,7 @@ export function MelodyEditor({
       const target = e.target as HTMLElement;
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (!ownsKeys(rootRef.current)) return;
       const key = e.key.toLowerCase();
       if (key === OCTAVE_DOWN_KEY || key === OCTAVE_UP_KEY) {
         setOctave((o) => Math.min(7, Math.max(1, o + (key === OCTAVE_UP_KEY ? 1 : -1))));
@@ -446,7 +451,7 @@ export function MelodyEditor({
   };
 
   return (
-    <section className="studio" aria-label={`Identify tune: ${section.name}`} data-tour="melody">
+    <section className="studio" ref={rootRef} aria-label={`Identify tune: ${section.name}`} data-tour="melody">
       <div className="studio-bar transport" data-tour="listen">
         {header}
         <div className="transport-buttons">
@@ -749,7 +754,7 @@ function describeResult(r: TranscribeResult): string {
   const unsure = r.notes.filter((n) => n.unsure).length;
   if (unsure) {
     parts.push(
-      `${unsure} note${unsure === 1 ? ' is' : 's are'} shown in pink because the app is not sure about ${unsure === 1 ? 'it' : 'them'}: listen, then drag to fix, or select and press Enter if right.`,
+      `${unsure} note${unsure === 1 ? ' is' : 's are'} shown in orange because the app is not sure about ${unsure === 1 ? 'it' : 'them'}: listen, then drag to fix, or select and press Enter if right.`,
     );
   }
   parts.push('This replaced the melody of this section; Undo brings the old one back.');

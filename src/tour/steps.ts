@@ -19,53 +19,53 @@ export interface TourStep {
 
 export const TOUR_STEPS: TourStep[] = [
   {
-    title: 'Welcome to Spark Catcher',
-    text: 'This app helps you turn a song idea into a written song, one step at a time. This quick tour shows you around. It takes about a minute.',
+    title: 'Welcome to Spark Catcher Studio',
+    text: 'This studio helps you turn a song idea into a written song. This quick tour shows you around. It takes about a minute.',
   },
   {
     target: 'new-song',
     title: 'Start a song',
     text: 'Click “New song” to begin. Your songs save by themselves in this browser.',
-    waitFor: 'steps',
+    waitFor: 'workspaces',
+  },
+  {
+    target: 'workspaces',
+    title: 'Workspaces',
+    text: 'These buttons switch the big area in the middle: Capture, Tune, Harmony, Words, Arrange and Sheet. Use them in any order you like.',
   },
   {
     target: 'record',
-    title: '1. Get your idea in',
+    title: 'Capture',
     text: 'Start here. Press Record and sing or hum your idea, or open a voice memo. No music theory needed, and no clicks to follow.',
   },
   {
-    target: 'step-melody',
-    title: '2. Identify tune',
-    text: 'Your voice shows as a line with notes placed on it. Set the tempo so the bar lines match your singing, play voice and notes together, and fix notes with the tools on the left.',
+    target: 'ws-melody',
+    title: 'Tune',
+    text: 'Your voice shows as a line with notes placed on it. Set the tempo so the bar lines match your singing, then fix notes with the tools on the left.',
   },
   {
-    target: 'step-details',
-    title: '3. Key and details',
-    text: 'Only now does the key come in: the app guesses it from your tune. Change it if you like, and pick a genre.',
+    target: 'ws-chords',
+    title: 'Harmony',
+    text: 'Click a bar and pick a chord. The app guesses the key from your tune the first time you come here.',
   },
   {
-    target: 'step-chords',
-    title: '4. Chords',
-    text: 'Click a bar and pick a chord, or press “Suggest chords for this melody” for ideas that fit your tune.',
-  },
-  {
-    target: 'step-lyrics',
-    title: '5. Lyrics',
+    target: 'ws-lyrics',
+    title: 'Words',
     text: 'Type your words one line per line. The app counts syllables, shows rhymes, and puts the words on your notes.',
   },
   {
-    target: 'step-song',
-    title: '6. Song shape',
-    text: 'Add verses and choruses, pick a song order like Verse, Chorus, Verse, Chorus, and play the whole song with a simple band.',
+    target: 'parts',
+    title: 'Song parts',
+    text: 'Your verses and choruses are listed here. Click one to work on it. The dots show if it has a tune, chords and words yet.',
   },
   {
     target: 'header',
-    title: 'Take it with you',
-    text: 'Undo any change here. The Export menu has the lead sheet to print, MIDI for other music apps, and a backup of your song.',
+    title: 'Split view and export',
+    text: 'Split view shows two workspaces side by side, like the tune next to its words. Song settings hold the key and tempo. Export has the lead sheet and MIDI.',
   },
   {
     title: 'That’s it',
-    text: 'You can jump between steps any time using the numbered buttons. See this tour again with the “Tutorial” button.',
+    text: 'Nothing you change here moves your notes by itself. See this tour again with the “Tutorial” button in the ⋯ menu.',
   },
 ];
 

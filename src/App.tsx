@@ -86,7 +86,9 @@ export function App() {
     <>
       <main className="library">
         <header className="library-header">
-          <h1>Spark Catcher</h1>
+          <h1>
+            Spark Catcher <span className="brand-word">Studio</span>
+          </h1>
           <ThemeToggle />
         </header>
         <p className="tagline">Turn a song idea into a written song.</p>

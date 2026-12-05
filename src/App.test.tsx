@@ -31,11 +31,27 @@ describe('App', () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'New song' }));
-    expect(await screen.findByRole('heading', { name: 'Step 1: Get your idea in' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '2. Identify tune' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Capture: get your idea in' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tune' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Skip: I’ll write the notes by hand' }));
     expect(await screen.findByRole('region', { name: 'Identify tune: Verse' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Next: Key & details →' }));
-    expect(await screen.findByRole('heading', { name: 'Step 3: Key and details' })).toBeTruthy();
+    // Workspaces open in any order, and the song settings are always one click away.
+    await user.click(screen.getByRole('button', { name: 'Arrange' }));
+    expect(await screen.findByRole('heading', { name: 'Arrange: song parts' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Song settings', hidden: true })).toBeTruthy();
+  });
+
+  it('shows two workspaces side by side and keeps the notes when switching', async () => {
+    localStorage.setItem('musicality.tourSeen', '1');
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'New song' }));
+    await user.click(await screen.findByRole('button', { name: 'Skip: I’ll write the notes by hand' }));
+    await screen.findByRole('region', { name: 'Identify tune: Verse' });
+    await user.click(screen.getByRole('button', { name: 'Split view' }));
+    expect(screen.getByRole('region', { name: 'Identify tune: Verse' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Lyrics: Verse' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Close the right pane' }));
+    expect(screen.queryByRole('heading', { name: 'Lyrics: Verse' })).toBeNull();
   });
 });

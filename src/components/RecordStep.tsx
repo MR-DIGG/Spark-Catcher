@@ -11,7 +11,7 @@ import {
 import { recordingSeconds, type Take } from '../song/takes';
 
 /**
- * Step 1: get the idea in. The songwriter sings or hums freely (no clicks,
+ * Capture: get the idea in. The songwriter sings or hums freely (no clicks,
  * no counting) or opens a voice memo. The beat is found in the next step.
  */
 export function RecordStep({
@@ -99,7 +99,7 @@ export function RecordStep({
 
   return (
     <section className="panel capture" aria-labelledby="record-heading" data-tour="record">
-      <h2 id="record-heading">Step 1: Get your idea in</h2>
+      <h2 id="record-heading">Capture: get your idea in</h2>
       <p className="muted">
         Sing, hum or play your idea the way you hear it. No clicks and no counting needed. A voice memo from your
         phone works too. Humming on “da” or “la” makes each note easiest to hear.
