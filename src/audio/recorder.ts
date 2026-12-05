@@ -113,7 +113,9 @@ async function render(buffer: AudioBuffer, rate: number): Promise<Recording> {
 
 /** Reads an audio file (such as a voice memo: .m4a, .mp3, .wav, .webm) into mono 16 kHz samples. */
 export async function decodeAudioFile(file: Blob): Promise<Recording> {
-  const ctx = await audioContext();
+  // An offline context reads the file without starting the sound output, so
+  // this also works with no speakers, in a hidden window (Truly's voice memos).
+  const ctx = new OfflineAudioContext(1, 1, 44100);
   let buffer: AudioBuffer;
   try {
     buffer = await ctx.decodeAudioData(await file.arrayBuffer());
