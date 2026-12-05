@@ -9,7 +9,7 @@ import { saveFile } from '../song/save';
  * (which reads the same MusicXML the app exports). It can be printed, or
  * saved as PDF from the print window.
  */
-export function LeadSheet({ song, onClose }: { song: Song; onClose: () => void }) {
+export function LeadSheet({ song, onClose }: { song: Song; onClose?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
@@ -84,9 +84,11 @@ export function LeadSheet({ song, onClose }: { song: Song; onClose: () => void }
         <button disabled={state !== 'ready'} onClick={saveSvg}>
           Save as picture (SVG)
         </button>
-        <button className="quiet" onClick={onClose}>
-          Close
-        </button>
+        {onClose && (
+          <button className="quiet" onClick={onClose}>
+            Close
+          </button>
+        )}
       </div>
       <p className="muted hint">
         The whole song in its song order. To get a PDF, choose “Save as PDF” as the printer in the print window.

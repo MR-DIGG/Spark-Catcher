@@ -1,4 +1,9 @@
-# Spark Catcher
+# Spark Catcher Studio
+
+A studio for songwriters: one screen with a workspace bar (Capture, Tune, Harmony,
+Words, Arrange, Sheet), the song's parts down the left, and one or two workspaces
+side by side (Split view). Workspaces open in any order. Key, tempo and time live
+under Song settings in the top bar.
 
 (Formerly Musicality. Saved data and song files keep the old `musicality` names so nothing is lost.)
 

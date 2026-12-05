@@ -37,19 +37,24 @@ import type { Recording } from '../audio/recorder';
 import { downloadSong, fileBaseFor } from '../song/file';
 import { KEYS } from '../song/keys';
 import { guessKey } from '../music/harmony';
+import { setKeyOwner } from '../keys';
 
 const AUTOSAVE_DELAY_MS = 600;
 
-/** The steps of writing a song, in the order they usually happen. */
-const STEPS = [
-  { id: 'record', label: 'Record' },
-  { id: 'melody', label: 'Identify tune' },
-  { id: 'details', label: 'Key & details' },
-  { id: 'chords', label: 'Chords' },
-  { id: 'lyrics', label: 'Lyrics' },
-  { id: 'song', label: 'Song shape' },
+/**
+ * The workspaces of the studio. They can be opened in any order; the usual
+ * path is capture, tune, harmony, words, arrange, then the sheet.
+ */
+const WORKSPACES = [
+  { id: 'record', label: 'Capture', icon: '●', hint: 'Record or open your idea' },
+  { id: 'melody', label: 'Tune', icon: '♪', hint: 'Turn your singing into notes' },
+  { id: 'chords', label: 'Harmony', icon: '♯', hint: 'Pick a chord for each bar' },
+  { id: 'lyrics', label: 'Words', icon: 'Aa', hint: 'Fit words to the tune' },
+  { id: 'song', label: 'Arrange', icon: '▤', hint: 'Add parts and put them in order' },
+  { id: 'sheet', label: 'Sheet', icon: '≡', hint: 'See, print and save the lead sheet' },
 ] as const;
-type Step = (typeof STEPS)[number]['id'];
+type Workspace = (typeof WORKSPACES)[number]['id'];
+const labelOf = (ws: Workspace) => WORKSPACES.find((w) => w.id === ws)?.label ?? '';
 
 type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
 
@@ -63,7 +68,6 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
   const setSong = (next: Song) => setHistory((h) => record(h, next));
   const [fileError, setFileError] = useState<string | null>(null);
   const [keyNote, setKeyNote] = useState<string | null>(null);
-  const [showSheet, setShowSheet] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [templateIndex, setTemplateIndex] = useState(0);
   const [ideaSeeds, setIdeaSeeds] = useState<Record<string, number>>({});
@@ -89,11 +93,20 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
   const [newType, setNewType] = useState<SectionType>('bridge');
   const firstRender = useRef(true);
   // A new song starts at recording; a song with notes opens on the melody.
-  const [step, setStep] = useState<Step>(() => (initial.sections.some((s) => s.melody.length > 0) ? 'melody' : 'record'));
+  const [main, setMain] = useState<Workspace>(() => (initial.sections.some((s) => s.melody.length > 0) ? 'melody' : 'record'));
+  /** The second workspace in split view, or null for one pane. */
+  const [side, setSide] = useState<Workspace | null>(null);
+  /** Which pane gets the keyboard shortcuts in split view: the one last clicked. */
+  const [keyPane, setKeyPane] = useState<'main' | 'side'>('main');
+  const mainPane = useRef<HTMLDivElement>(null);
+  const sidePane = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setKeyOwner(side ? (keyPane === 'side' ? sidePane.current : mainPane.current) : null);
+    return () => setKeyOwner(null);
+  }, [side, keyPane]);
   const [takes, setTakes] = useState<Record<string, Take>>({});
   const [melodyNotice, setMelodyNotice] = useState<string | null>(null);
   const take = activeId ? (takes[activeId] ?? null) : null;
-  const stepIndex = STEPS.findIndex((x) => x.id === step);
   /** True when a part's notes were written from a recording on its beat: tempo is then set in the melody step. */
   const beatFromRecording = Object.values(takes).some((t) => t.startAt !== null);
 
@@ -113,18 +126,35 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
     );
   }
 
-  function goTo(next: Step) {
-    setMelodyNotice(null);
-    // The key is worked out only after the melody is down, when moving on to the key step.
-    if (next === 'details' && !song.meta.key) {
-      const guesses = guessKey(song.sections.flatMap((s) => s.melody));
-      if (guesses.length) {
-        setSong(updateMeta(song, { key: guesses[0].name }));
-        setKeyNote(`Your tune sounds most like ${guesses[0].name}. Other close fits: ${guesses[1].name}, ${guesses[2].name}. Change it below if you like; Undo goes back.`);
-      }
+  /** Guesses the key from the tune, once there is a tune and no key yet. */
+  function guessKeyIfNeeded() {
+    if (song.meta.key) return;
+    const guesses = guessKey(song.sections.flatMap((s) => s.melody));
+    if (guesses.length) {
+      setSong(updateMeta(song, { key: guesses[0].name }));
+      setKeyNote(`Your tune sounds most like ${guesses[0].name}. Other close fits: ${guesses[1].name}, ${guesses[2].name}. Change it under Song settings; Undo goes back.`);
     }
-    setStep(next);
-    window.scrollTo?.({ top: 0 });
+  }
+
+  /** Opens a workspace in the main pane. If it was in the side pane, the two swap. */
+  function open(ws: Workspace) {
+    setMelodyNotice(null);
+    // The key is worked out only once the melody is down, when chords or the sheet need it.
+    if (ws === 'chords' || ws === 'sheet') guessKeyIfNeeded();
+    if (ws === side) setSide(main);
+    setMain(ws);
+    setKeyPane('main');
+  }
+  /** Opens a workspace in the second pane, beside the main one. */
+  function openBeside(ws: Workspace) {
+    if (ws === main) return;
+    if (ws === 'chords' || ws === 'sheet') guessKeyIfNeeded();
+    setSide(ws);
+    setKeyPane('side');
+  }
+  function toggleSplit() {
+    if (side) setSide(null);
+    else openBeside(main === 'lyrics' ? 'melody' : 'lyrics');
   }
 
   /**
@@ -165,7 +195,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
     setSong(next);
     setMelodyNotice(
       all.notes.length
-        ? `Placed ${all.notes.length} notes over ${bars} bars. Pink notes are ones the app is unsure of. Changing the speed or grid from now on keeps every note on its beat; only your voice line slides under them.`
+        ? `Placed ${all.notes.length} notes over ${bars} bars. Orange notes are ones the app is unsure of. Changing the speed or grid from now on keeps every note on its beat; only your voice line slides under them.`
         : 'No notes were heard. Try recording again a little louder, humming on “da” or “la”.',
     );
   }
@@ -227,246 +257,81 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
     onClose();
   }
 
-  /** Which part (verse, chorus…) is being worked on. */
-  const partPicker = (
-    <label className="part-picker" title="Which part of the song you are working on. Add parts in step 6.">
-      <span className="strip-label">Part</span>
-      <select aria-label="Part of the song" value={activeId ?? ''} onChange={(e) => setActiveId(e.target.value)}>
-        {song.sections.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-
   const sectionName = (id: string) => song.sections.find((s) => s.id === id)?.name ?? '?';
 
-  return (
-    <main className={`editor${step === 'melody' || step === 'chords' ? ' studio-mode' : ''}`}>
-      <header className="app-bar" data-tour="header">
-        <button className="quiet back" title="All songs" onClick={closeEditor}>
-          ← Songs
-        </button>
-        <span className="brand" aria-hidden="true">
-          ✦
-        </span>
-        <input
-          className="title-input"
-          aria-label="Song title"
-          value={song.title}
-          onChange={(e) => setSong(renameSong(song, e.target.value))}
-        />
-        <span className={`save-state ${saveState}`} role="status">
-          {saveState === 'saved' && 'Saved'}
-          {saveState === 'saving' && 'Saving…'}
-          {saveState === 'unsaved' && 'Unsaved changes'}
-          {saveState === 'error' && 'Could not save. Download a copy to be safe.'}
-        </span>
-        <span className="spacer" />
-        <button
-          className="icon"
-          aria-label="Undo"
-          title="Undo (Ctrl+Z)"
-          disabled={history.past.length === 0}
-          onClick={() => setHistory(undo)}
-        >
-          ↶
-        </button>
-        <button
-          className="icon"
-          aria-label="Redo"
-          title="Redo (Ctrl+Shift+Z)"
-          disabled={history.future.length === 0}
-          onClick={() => setHistory(redo)}
-        >
-          ↷
-        </button>
-        <details className="menu">
-          <summary className="chip">Export ▾</summary>
-          <div className="pop-panel menu-panel">
-            <button aria-pressed={showSheet} onClick={() => setShowSheet(!showSheet)}>
-              View lead sheet
-            </button>
-            <button onClick={() => saving(downloadMidi(song, fileBaseFor(song)))}>MIDI file</button>
-            <button
-              title="Lead sheet for MuseScore and other notation programs"
-              onClick={() =>
-                saving(
-                  saveFile(
-                    `${fileBaseFor(song)}.musicxml`,
-                    new Blob([songToMusicXml(song)], { type: 'application/vnd.recordare.musicxml+xml' }),
-                  ),
-                )
-              }
-            >
-              Lead sheet (MusicXML)
-            </button>
-            <button
-              title="Lyrics with chords, for songbook and guitar apps"
-              onClick={() =>
-                saving(saveFile(`${fileBaseFor(song)}-chordpro.txt`, new Blob([songToChordPro(song)], { type: 'text/plain' })))
-              }
-            >
-              ChordPro (lyrics and chords)
-            </button>
-            <button onClick={() => saving(downloadSong(song))}>Song file (backup)</button>
-          </div>
-        </details>
-        <details className="menu">
-          <summary className="chip" aria-label="More">
-            ⋯
-          </summary>
-          <div className="pop-panel menu-panel right">
-            <button aria-pressed={showFeedback} onClick={() => setShowFeedback(!showFeedback)}>
-              Send feedback
-            </button>
-            <button onClick={() => window.dispatchEvent(new Event(OPEN_TOUR_EVENT))}>Tutorial</button>
-            <ThemeToggle />
-          </div>
-        </details>
-      </header>
-      {fileError && (
-        <p className="error" role="alert">
-          {fileError}
-        </p>
-      )}
-      {showSheet && <LeadSheet song={song} onClose={() => setShowSheet(false)} />}
-      {showFeedback && (
-        <Feedback
-          song={`${song.sections.length} sections, ${totalBars(song)} bars in the song order, ${song.sections.filter((x) => x.melody.length).length} with melody, ${song.sections.filter((x) => x.lyrics.some((l) => l.trim())).length} with lyrics`}
-          onClose={() => setShowFeedback(false)}
-        />
-      )}
+  const hasWords = (x: Song['sections'][number]) => x.lyrics.some((l) => l.trim());
 
-      <nav className="steps" aria-label="Steps" data-tour="steps">
-        {STEPS.map((x, i) => (
-          <button
-            key={x.id}
-            data-tour={`step-${x.id}`}
-            className={`step${step === x.id ? ' current' : i < stepIndex ? ' done' : ''}`}
-            aria-current={step === x.id ? 'step' : undefined}
-            aria-label={`${i + 1}. ${x.label}`}
-            onClick={() => goTo(x.id)}
-          >
-            <span className="step-num">{i + 1}</span>
-            <span className="step-label">{x.label}</span>
-          </button>
-        ))}
-      </nav>
-      {step === 'lyrics' && <div className="toolbar section-picker">{partPicker}</div>}
-
-      {step === 'record' && (
-        <RecordStep
-          sections={song.sections}
-          sectionId={activeId}
-          onSectionChange={setActiveId}
-          take={take}
-          onTake={(rec: Recording) => activeId && keepTake(activeId, { rec, startAt: null })}
-          onNext={() => goTo('melody')}
-          onSkip={() => goTo('melody')}
-        />
-      )}
-
-      {step === 'details' && (
-        <section className="panel" aria-labelledby="details-heading" data-tour="details">
-          <h2 id="details-heading">Step 3: Key and details</h2>
-          <p className="muted">The app guesses the key from your tune. Change anything here if you like; the genre sets the style of the backing band.</p>
-          <div className="fields">
-            {beatFromRecording ? (
-              <p className="muted">
-                Tempo {song.meta.tempo} beats per minute, {song.meta.timeSignature.join('/')}: these come from your
-                recording. Change them in step 2 (Melody) so the notes move with them.
-              </p>
-            ) : (
-              <>
-                <label>
-              Tempo (beats per minute)
-              <input
-                type="number"
-                min={20}
-                max={400}
-                value={song.meta.tempo}
-                onChange={(e) => {
-                  const tempo = Number(e.target.value);
-                  if (tempo >= 20 && tempo <= 400) setSong(updateMeta(song, { tempo }));
-                }}
-              />
-                </label>
-              </>
-            )}
-            <label>
-              Key
-              <select
-                value={song.meta.key}
-                onChange={(e) => setSong(updateMeta(song, { key: e.target.value }))}
-              >
-                <option value="">Not chosen yet</option>
-                {KEYS.map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </select>
-            </label>
-            {!beatFromRecording && (
-              <>
-                <label>
-                  Time signature
-                  <select
-                    value={song.meta.timeSignature.join('/')}
-                    onChange={(e) => {
-                      const [a, b] = e.target.value.split('/').map(Number);
-                      setSong(updateMeta(song, { timeSignature: [a, b] }));
-                    }}
-                  >
-                    {['4/4', '3/4', '6/8', '2/4', '12/8'].map((ts) => (
-                      <option key={ts}>{ts}</option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
-            <label>
-              Genre
-              <select
-                value={song.meta.genre}
-                onChange={(e) => setSong(updateMeta(song, { genre: e.target.value }))}
-              >
-                {['pop', 'rock', 'folk', 'singer-songwriter'].map((g) => (
-                  <option key={g}>{g}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="toolbar">
-            <button
-              onClick={() => {
-                const guesses = guessKey(song.sections.flatMap((s) => s.melody));
-                if (guesses.length === 0) {
-                  setKeyNote('Add some melody notes first, then the app can guess the key from them.');
-                  return;
-                }
-                setSong(updateMeta(song, { key: guesses[0].name }));
-                setKeyNote(
-                  `Your melody sounds most like ${guesses[0].name}. Other close fits: ${guesses[1].name}, ${guesses[2].name}. Undo goes back.`,
-                );
-              }}
-            >
-              Guess key from melody
-            </button>
-            {keyNote && (
-              <span className="muted" role="status">
-                {keyNote}
-              </span>
-            )}
-          </div>
+  /** One workspace, drawn in a pane. */
+  function workspace(ws: Workspace) {
+    const needsPart = ws === 'melody' || ws === 'chords' || ws === 'lyrics';
+    if (needsPart && !active)
+      return (
+        <section className="panel coming-soon">
+          <p className="muted">This song has no parts yet. Add one with “+ Add part” on the left.</p>
         </section>
-      )}
-
-      {step === 'song' && (
+      );
+    switch (ws) {
+      case 'record':
+        return (
+          <RecordStep
+            sections={song.sections}
+            sectionId={activeId}
+            onSectionChange={setActiveId}
+            take={take}
+            onTake={(rec: Recording) => activeId && keepTake(activeId, { rec, startAt: null })}
+            onNext={() => open('melody')}
+            onSkip={() => open('melody')}
+          />
+        );
+      case 'melody':
+        return (
+          active && (
+            <MelodyEditor
+              key={active.id}
+              section={active}
+              meta={song.meta}
+              take={take}
+              beatKnown={beatFromRecording}
+              status={melodyNotice}
+              beatStrip={
+                take ? <BeatControls key={`beat-${active.id}`} take={take} meta={song.meta} onBeat={applyBeat} onTimeSignature={changeTimeSignature} /> : null
+              }
+              onTake={(t) => keepTake(active.id, t)}
+              onRecordStep={() => open('record')}
+              onChangeNotes={(melody) => setHistory((h) => record(h, growToFit(h.present, active.id, melody)))}
+            />
+          )
+        );
+      case 'chords':
+        return (
+          active && (
+            <ChordEditor
+              key={active.id}
+              section={active}
+              meta={song.meta}
+              onChangeOctave={(chordOctave) => setHistory((h) => record(h, updateMeta(h.present, { chordOctave })))}
+              onChangeChords={(chords) => setHistory((h) => record(h, updateSection(h.present, active.id, { chords })))}
+            />
+          )
+        );
+      case 'lyrics':
+        return (
+          active && (
+            <LyricsEditor
+              section={active}
+              meta={song.meta}
+              onChangeLyrics={(lyrics) => setHistory((h) => record(h, updateSection(h.present, active.id, { lyrics })))}
+              onChangeNotes={(melody) => setHistory((h) => record(h, updateSection(h.present, active.id, { melody })))}
+            />
+          )
+        );
+      case 'sheet':
+        return <LeadSheet song={song} />;
+      case 'song':
+        return (
         <>
           <section className="panel" aria-labelledby="sections-heading" data-tour="sections">
-            <h2 id="sections-heading">Step 6: Song shape</h2>
+            <h2 id="sections-heading">Arrange: song parts</h2>
             <p className="muted">
               Each section is written once. Use “Play again” to repeat it in the song order.
             </p>
@@ -513,7 +378,7 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
                   <button
                     onClick={() => {
                       setActiveId(s.id);
-                      goTo('melody');
+                      open('melody');
                     }}
                   >
                     Edit
@@ -614,67 +479,328 @@ export function SongEditor({ initial, onClose }: { initial: Song; onClose: () =>
             <SongPlayer song={song} />
           </section>
         </>
-      )}
+        );
+    }
+  }
 
-      {!active && (step === 'melody' || step === 'chords' || step === 'lyrics') && (
-        <section className="panel coming-soon">
-          <p className="muted">This song has no parts yet. Add one in step 6.</p>
-        </section>
-      )}
-
-      {active && step === 'melody' && (
-        <MelodyEditor
-          key={active.id}
-          section={active}
-          meta={song.meta}
-          take={take}
-          beatKnown={beatFromRecording}
-          status={melodyNotice}
-          header={partPicker}
-          beatStrip={
-            take ? <BeatControls key={`beat-${active.id}`} take={take} meta={song.meta} onBeat={applyBeat} onTimeSignature={changeTimeSignature} /> : null
-          }
-          onTake={(t) => keepTake(active.id, t)}
-          onRecordStep={() => goTo('record')}
-          onChangeNotes={(melody) => setHistory((h) => record(h, growToFit(h.present, active.id, melody)))}
-        />
-      )}
-
-      {active && step === 'chords' && (
-        <ChordEditor
-          key={active.id}
-          section={active}
-          meta={song.meta}
-          header={partPicker}
-          onChangeOctave={(chordOctave) => setHistory((h) => record(h, updateMeta(h.present, { chordOctave })))}
-          onChangeChords={(chords) => setHistory((h) => record(h, updateSection(h.present, active.id, { chords })))}
-        />
-      )}
-
-      {active && step === 'lyrics' && (
-        <LyricsEditor
-          section={active}
-          meta={song.meta}
-          onChangeLyrics={(lyrics) => setHistory((h) => record(h, updateSection(h.present, active.id, { lyrics })))}
-          onChangeNotes={(melody) => setHistory((h) => record(h, updateSection(h.present, active.id, { melody })))}
-        />
-      )}
-
-      {step !== 'record' && (
-        <div className="toolbar step-nav">
-          {stepIndex > 0 && (
-            <button className="quiet" onClick={() => goTo(STEPS[stepIndex - 1].id)}>
-              ← Back
+  /** The heading of a pane in split view: its workspace, and swap or close. */
+  function paneHead(which: 'main' | 'side') {
+    const ws = which === 'main' ? main : side;
+    if (!ws || !side) return null;
+    return (
+      <div className="pane-head">
+        {which === 'main' && <strong>{labelOf(ws)}</strong>}
+        {which === 'side' ? (
+          <>
+            <select aria-label="Workspace in the right pane" value={ws} onChange={(e) => openBeside(e.target.value as Workspace)}>
+              {WORKSPACES.filter((w) => w.id !== main).map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.label}
+                </option>
+              ))}
+            </select>
+            <span className="spacer" />
+            <button className="quiet" title="Swap the two panes" onClick={() => open(ws)}>
+              Swap ⇄
             </button>
-          )}
-          {stepIndex < STEPS.length - 1 && (
-            <button className="primary" onClick={() => goTo(STEPS[stepIndex + 1].id)}>
-              Next: {STEPS[stepIndex + 1].label} →
+            <button className="quiet" aria-label="Close the right pane" title="Close the right pane" onClick={() => setSide(null)}>
+              ✕
             </button>
-          )}
+          </>
+        ) : (
+          <span className="muted small">{keyPane === 'main' ? 'Keyboard shortcuts work here' : 'Click here for its keyboard shortcuts'}</span>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <main className={`editor studio-app${side ? ' split' : ''}`}>
+      <nav className="ws-bar" aria-label="Workspaces" data-tour="workspaces">
+        <span className="ws-logo" aria-hidden="true">
+          ✦
+        </span>
+        {WORKSPACES.map((w) => (
+          <button
+            key={w.id}
+            data-tour={`ws-${w.id}`}
+            className={`ws${main === w.id ? ' current' : side === w.id ? ' beside' : ''}`}
+            aria-current={main === w.id ? 'page' : undefined}
+            title={`${w.hint}. Shift+click opens it beside.`}
+            onClick={(e) => (e.shiftKey ? openBeside(w.id) : open(w.id))}
+          >
+            <span className="ws-icon" aria-hidden="true">
+              {w.icon}
+            </span>
+            <span className="ws-label">{w.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <aside className="parts-col" aria-label="Song parts" data-tour="parts">
+        <div className="parts-title">
+          <span className="strip-label">Song parts</span>
         </div>
-      )}
+        <ul className="parts">
+          {song.sections.map((x) => (
+            <li key={x.id}>
+              <button
+                className={`part-card${x.id === activeId ? ' current' : ''}`}
+                aria-current={x.id === activeId ? 'true' : undefined}
+                onClick={() => setActiveId(x.id)}
+              >
+                <span className="part-top">
+                  <span className="part-name">{x.name}</span>
+                  <span className="part-bars">{x.bars} bars</span>
+                </span>
+                <span className="part-dots" aria-label={`${x.melody.length ? 'Has' : 'No'} tune, ${x.chords.length ? 'has' : 'no'} chords, ${hasWords(x) ? 'has' : 'no'} words`}>
+                  <span className={`dot${x.melody.length ? ' on' : ''}`} title="Tune" />
+                  <span className={`dot${x.chords.length ? ' on' : ''}`} title="Chords" />
+                  <span className={`dot${hasWords(x) ? ' on' : ''}`} title="Words" />
+                  <span className="dots-key">tune · chords · words</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button
+          className="add-part"
+          onClick={() => {
+            const next = addSection(song, newType);
+            setSong(next);
+            setActiveId(next.sections[next.sections.length - 1].id);
+          }}
+        >
+          + Add {newType}
+        </button>
+        <select aria-label="Type of part to add" value={newType} onChange={(e) => setNewType(e.target.value as SectionType)}>
+          {SECTION_TYPES.map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+      </aside>
 
+      <div className="stage">
+      <header className="app-bar" data-tour="header">
+        <button className="quiet back" title="All songs" onClick={closeEditor}>
+          ← Songs
+        </button>
+        <input
+          className="title-input"
+          aria-label="Song title"
+          value={song.title}
+          onChange={(e) => setSong(renameSong(song, e.target.value))}
+        />
+        <span className={`save-state ${saveState}`} role="status">
+          {saveState === 'saved' && 'Saved'}
+          {saveState === 'saving' && 'Saving…'}
+          {saveState === 'unsaved' && 'Unsaved changes'}
+          {saveState === 'error' && 'Could not save. Download a copy to be safe.'}
+        </span>
+        <span className="spacer" />
+        <details className="menu song-chip" data-tour="song-settings">
+          <summary className="chip" title="Key, tempo, time and style">
+            {song.meta.key || 'No key yet'} · {song.meta.tempo} BPM · {song.meta.timeSignature.join('/')}
+          </summary>
+          <div className="pop-panel menu-panel right settings-panel">
+        <section className="panel song-settings" aria-labelledby="details-heading" data-tour="details">
+          <h2 id="details-heading">Song settings</h2>
+          <p className="muted">The app guesses the key from your tune once it is down. Change anything here if you like; the genre sets the style of the backing band.</p>
+          <div className="fields">
+            {beatFromRecording ? (
+              <p className="muted">
+                Tempo {song.meta.tempo} beats per minute, {song.meta.timeSignature.join('/')}: these come from your
+                recording. Change them in Tune so the notes move with them.
+              </p>
+            ) : (
+              <>
+                <label>
+              Tempo (beats per minute)
+              <input
+                type="number"
+                min={20}
+                max={400}
+                value={song.meta.tempo}
+                onChange={(e) => {
+                  const tempo = Number(e.target.value);
+                  if (tempo >= 20 && tempo <= 400) setSong(updateMeta(song, { tempo }));
+                }}
+              />
+                </label>
+              </>
+            )}
+            <label>
+              Key
+              <select
+                value={song.meta.key}
+                onChange={(e) => setSong(updateMeta(song, { key: e.target.value }))}
+              >
+                <option value="">Not chosen yet</option>
+                {KEYS.map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </label>
+            {!beatFromRecording && (
+              <>
+                <label>
+                  Time signature
+                  <select
+                    value={song.meta.timeSignature.join('/')}
+                    onChange={(e) => {
+                      const [a, b] = e.target.value.split('/').map(Number);
+                      setSong(updateMeta(song, { timeSignature: [a, b] }));
+                    }}
+                  >
+                    {['4/4', '3/4', '6/8', '2/4', '12/8'].map((ts) => (
+                      <option key={ts}>{ts}</option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+            <label>
+              Genre
+              <select
+                value={song.meta.genre}
+                onChange={(e) => setSong(updateMeta(song, { genre: e.target.value }))}
+              >
+                {['pop', 'rock', 'folk', 'singer-songwriter'].map((g) => (
+                  <option key={g}>{g}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="toolbar">
+            <button
+              onClick={() => {
+                const guesses = guessKey(song.sections.flatMap((s) => s.melody));
+                if (guesses.length === 0) {
+                  setKeyNote('Add some melody notes first, then the app can guess the key from them.');
+                  return;
+                }
+                setSong(updateMeta(song, { key: guesses[0].name }));
+                setKeyNote(
+                  `Your melody sounds most like ${guesses[0].name}. Other close fits: ${guesses[1].name}, ${guesses[2].name}. Undo goes back.`,
+                );
+              }}
+            >
+              Guess key from melody
+            </button>
+            {keyNote && (
+              <span className="muted" role="status">
+                {keyNote}
+              </span>
+            )}
+          </div>
+        </section>
+          </div>
+        </details>
+        <button className={`chip split-toggle${side ? ' on' : ''}`} aria-pressed={Boolean(side)} title="Show two workspaces side by side" onClick={toggleSplit}>
+          Split view
+        </button>
+        <button
+          className="icon"
+          aria-label="Undo"
+          title="Undo (Ctrl+Z)"
+          disabled={history.past.length === 0}
+          onClick={() => setHistory(undo)}
+        >
+          ↶
+        </button>
+        <button
+          className="icon"
+          aria-label="Redo"
+          title="Redo (Ctrl+Shift+Z)"
+          disabled={history.future.length === 0}
+          onClick={() => setHistory(redo)}
+        >
+          ↷
+        </button>
+        <details className="menu">
+          <summary className="chip export">Export ▾</summary>
+          <div className="pop-panel menu-panel right">
+            <button onClick={() => open('sheet')}>View lead sheet</button>
+            <button onClick={() => saving(downloadMidi(song, fileBaseFor(song)))}>MIDI file</button>
+            <button
+              title="Lead sheet for MuseScore and other notation programs"
+              onClick={() =>
+                saving(
+                  saveFile(
+                    `${fileBaseFor(song)}.musicxml`,
+                    new Blob([songToMusicXml(song)], { type: 'application/vnd.recordare.musicxml+xml' }),
+                  ),
+                )
+              }
+            >
+              Lead sheet (MusicXML)
+            </button>
+            <button
+              title="Lyrics with chords, for songbook and guitar apps"
+              onClick={() =>
+                saving(saveFile(`${fileBaseFor(song)}-chordpro.txt`, new Blob([songToChordPro(song)], { type: 'text/plain' })))
+              }
+            >
+              ChordPro (lyrics and chords)
+            </button>
+            <button onClick={() => saving(downloadSong(song))}>Song file (backup)</button>
+          </div>
+        </details>
+        <details className="menu">
+          <summary className="chip" aria-label="More">
+            ⋯
+          </summary>
+          <div className="pop-panel menu-panel right">
+            <button aria-pressed={showFeedback} onClick={() => setShowFeedback(!showFeedback)}>
+              Send feedback
+            </button>
+            <button onClick={() => window.dispatchEvent(new Event(OPEN_TOUR_EVENT))}>Tutorial</button>
+            <ThemeToggle />
+          </div>
+        </details>
+      </header>
+      {fileError && (
+        <p className="error" role="alert">
+          {fileError}
+        </p>
+      )}
+      {keyNote && (
+        <p className="notice" role="status">
+          {keyNote}{' '}
+          <button className="link" onClick={() => setKeyNote(null)}>
+            OK
+          </button>
+        </p>
+      )}
+      {showFeedback && (
+        <Feedback
+          song={`${song.sections.length} sections, ${totalBars(song)} bars in the song order, ${song.sections.filter((x) => x.melody.length).length} with melody, ${song.sections.filter((x) => x.lyrics.some((l) => l.trim())).length} with lyrics`}
+          onClose={() => setShowFeedback(false)}
+        />
+      )}
+      <div className="panes">
+        <div
+          className={`pane${side && keyPane === 'main' ? ' keys' : ''}`}
+          ref={mainPane}
+          onPointerDownCapture={() => setKeyPane('main')}
+          onFocusCapture={() => setKeyPane('main')}
+        >
+          {paneHead('main')}
+          <div className="pane-body">{workspace(main)}</div>
+        </div>
+        {side && (
+          <div
+            className={`pane${keyPane === 'side' ? ' keys' : ''}`}
+            ref={sidePane}
+            onPointerDownCapture={() => setKeyPane('side')}
+            onFocusCapture={() => setKeyPane('side')}
+          >
+            {paneHead('side')}
+            <div className="pane-body">{workspace(side)}</div>
+          </div>
+        )}
+      </div>
+      </div>
     </main>
   );
 }

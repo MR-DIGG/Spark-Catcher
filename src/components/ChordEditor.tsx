@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ownsKeys } from '../keys';
 import type { Chord, Note, Section, SongMeta } from '../song/model';
 import { chordLow, DEFAULT_CHORD_OCTAVE, TICKS_PER_BEAT } from '../song/model';
 import { ticksPerBar } from '../song/melody';
@@ -44,7 +45,7 @@ const SHORTCUTS: [string, string][] = [
 ];
 
 /**
- * Step 4, Chords: the melody bar by bar with the chord over each bar, a
+ * Harmony workspace: the melody bar by bar with the chord over each bar, a
  * playback bar to hear melody, chords and bass together, and a chord picker
  * with the key's chords, colour chords, and the chords that contain a note.
  */
@@ -62,6 +63,8 @@ export function ChordEditor({
   onChangeChords: (chords: Chord[]) => void;
   onChangeOctave: (octave: number) => void;
 }) {
+  /** The editor on screen, to tell whether it has the keyboard in split view. */
+  const rootRef = useRef<HTMLElement>(null);
   const [slot, setSlot] = useState<Slot>({ bar: 0, half: 0 });
   const [noteIndex, setNoteIndex] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>('key');
@@ -256,6 +259,7 @@ export function ChordEditor({
   keyHandler.current = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!ownsKeys(rootRef.current)) return;
     if (e.key === ' ') {
       e.preventDefault();
       togglePlay();
@@ -484,7 +488,7 @@ export function ChordEditor({
             <>
               <p className="muted small">
                 Chords in <strong>{keyName}</strong>
-                {!chosenKey && ' (a guess from your melody; set the key in step 3)'}. Upper case numerals are major (bright), lower case are minor (sad). A green dot means it fits the melody here.
+                {!chosenKey && ' (a guess from your melody; set the key under Song settings)'}. Upper case numerals are major (bright), lower case are minor (sad). A green dot means it fits the melody here.
               </p>
               <div className="tile-grid">
                 {diatonicChords(key).map((c) => (
@@ -500,7 +504,7 @@ export function ChordEditor({
               </div>
             </>
           ) : (
-            <p className="muted small">Add some melody notes in step 2, or set a key in step 3, to see the chords of the key.</p>
+            <p className="muted small">Add some melody notes in Tune, or set a key under Song settings, to see the chords of the key.</p>
           )}
           {slotSymbol && (
             <>
@@ -622,7 +626,7 @@ export function ChordEditor({
   const filled = bars.filter((b) => b.first || b.second).length;
 
   return (
-    <section className="studio chord-studio" aria-label={`Chords: ${section.name}`} data-tour="chords">
+    <section className="studio chord-studio" ref={rootRef} aria-label={`Chords: ${section.name}`} data-tour="chords">
       <div className="studio-bar transport">
         {header}
         <div className="transport-buttons">
@@ -720,7 +724,7 @@ export function ChordEditor({
       <div className="studio-body chord-body">
         <div className="bars-area" aria-label="Bars of the melody with their chords">
           {section.melody.length === 0 && (
-            <p className="muted small bars-empty">This part has no melody yet; you can still pick chords, or add notes in step 2 first.</p>
+            <p className="muted small bars-empty">This part has no melody yet; you can still pick chords, or add notes in Tune first.</p>
           )}
           {barCards}
         </div>

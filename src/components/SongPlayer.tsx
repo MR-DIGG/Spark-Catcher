@@ -36,7 +36,7 @@ export function SongPlayer({ song }: { song: Song }) {
       <h3>Hear the whole song</h3>
       <p className="muted hint">
         Plays the song order with a simple {STYLE_NAMES[styleFor(song.meta.genre)]} band that follows your chords. Change
-        the genre in Song details for a different feel.
+        the genre in Song settings (top bar) for a different feel.
         {!hasChords && ' Add chords to the sections to hear the band.'}
       </p>
       <div className="toolbar">

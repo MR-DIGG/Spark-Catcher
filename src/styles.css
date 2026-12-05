@@ -1,29 +1,32 @@
 :root {
-  --bg: #f3f4f7;
+  --bg: #fff8ec;
   --panel: #ffffff;
-  --raised: #eef0f4;
-  --border: #dadde4;
-  --text: #15181e;
-  --muted: #5c6573;
-  --accent: #e8590c;
-  --accent-soft: rgba(232, 89, 12, 0.12);
+  --raised: #fff1d6;
+  --border: #e3d7c2;
+  --outline: #141414;
+  --text: #141414;
+  --muted: #555555;
+  --accent: #e0367f;
+  --accent-soft: rgba(224, 54, 127, 0.14);
   --accent-text: #ffffff;
+  --pop: #ffd23f;
+  --pop-text: #141414;
   --danger: #c92a2a;
   --good: #2b8a3e;
   --roll-bg: #ffffff;
-  --roll-dark: #f3f4f7;
-  --roll-tonic: #fff4e6;
-  --grid-sub: #eceef2;
-  --grid-beat: #d8dbe2;
-  --grid-bar: #9aa1ad;
-  --note: #1c7ed6;
-  --unsure: #c2255c;
-  --note-selected: #e8590c;
+  --roll-dark: #faf3e6;
+  --roll-tonic: #fff1c2;
+  --grid-sub: #f1eadc;
+  --grid-beat: #e0d6c4;
+  --grid-bar: #8a8170;
+  --note: #f5b800;
+  --unsure: #e8590c;
+  --note-selected: #e0367f;
   --key-white: #ffffff;
-  --key-black: #343a40;
-  --voice: #15181e;
+  --key-black: #343434;
+  --voice: #3355dd;
   color-scheme: light;
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Space Grotesk', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.5;
 }
@@ -31,56 +34,62 @@
 /* Dark is the default look (see theme.ts); light is chosen in the ⋯ menu. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #0e1014;
-    --panel: #161920;
-    --raised: #1e222b;
-    --border: #2a2f3a;
-    --text: #e8eaef;
-    --muted: #8a93a3;
-    --accent: #f5a524;
-    --accent-soft: rgba(245, 165, 36, 0.16);
-    --accent-text: #1c1303;
+--bg: #141414;
+    --panel: #222222;
+    --raised: #262626;
+    --border: #3a3a3a;
+    --outline: #f2f2f2;
+    --text: #f2f2f2;
+    --muted: #c4c4c4;
+    --accent: #ff4f9a;
+    --accent-soft: rgba(255, 79, 154, 0.18);
+    --accent-text: #0a0a0a;
+    --pop: #ffd23f;
+    --pop-text: #0a0a0a;
     --danger: #ff6b6b;
-    --good: #4ade80;
-    --roll-bg: #12151b;
-    --roll-dark: #0d0f13;
-    --roll-tonic: #1c1a14;
-    --grid-sub: #1a1e26;
-    --grid-beat: #262b36;
-    --grid-bar: #454c5b;
-    --note: #4dabf7;
-    --unsure: #f06595;
-    --note-selected: #f5a524;
-    --key-white: #d5d8de;
-    --key-black: #2a2e36;
-    --voice: #e8eaef;
+    --good: #2fbf71;
+    --roll-bg: #1c1c1c;
+    --roll-dark: #171717;
+    --roll-tonic: #2a2410;
+    --grid-sub: #242424;
+    --grid-beat: #2f2f2f;
+    --grid-bar: #8a8a8a;
+    --note: #ffd23f;
+    --unsure: #ff9f43;
+    --note-selected: #ff4f9a;
+    --key-white: #d9d9d9;
+    --key-black: #4a4a4a;
+    --voice: #6f8cff;
     color-scheme: dark;
   }
 }
 :root[data-theme='dark'] {
-  --bg: #0e1014;
-  --panel: #161920;
-  --raised: #1e222b;
-  --border: #2a2f3a;
-  --text: #e8eaef;
-  --muted: #8a93a3;
-  --accent: #f5a524;
-  --accent-soft: rgba(245, 165, 36, 0.16);
-  --accent-text: #1c1303;
+  --bg: #141414;
+  --panel: #222222;
+  --raised: #262626;
+  --border: #3a3a3a;
+  --outline: #f2f2f2;
+  --text: #f2f2f2;
+  --muted: #c4c4c4;
+  --accent: #ff4f9a;
+  --accent-soft: rgba(255, 79, 154, 0.18);
+  --accent-text: #0a0a0a;
+  --pop: #ffd23f;
+  --pop-text: #0a0a0a;
   --danger: #ff6b6b;
-  --good: #4ade80;
-  --roll-bg: #12151b;
-  --roll-dark: #0d0f13;
-  --roll-tonic: #1c1a14;
-  --grid-sub: #1a1e26;
-  --grid-beat: #262b36;
-  --grid-bar: #454c5b;
-  --note: #4dabf7;
-  --unsure: #f06595;
-  --note-selected: #f5a524;
-  --key-white: #d5d8de;
-  --key-black: #2a2e36;
-  --voice: #e8eaef;
+  --good: #2fbf71;
+  --roll-bg: #1c1c1c;
+  --roll-dark: #171717;
+  --roll-tonic: #2a2410;
+  --grid-sub: #242424;
+  --grid-beat: #2f2f2f;
+  --grid-bar: #8a8a8a;
+  --note: #ffd23f;
+  --unsure: #ff9f43;
+  --note-selected: #ff4f9a;
+  --key-white: #d9d9d9;
+  --key-black: #4a4a4a;
+  --voice: #6f8cff;
   color-scheme: dark;
 }
 
@@ -391,7 +400,8 @@ label.inline {
 }
 .piano-roll .note {
   fill: var(--note);
-  stroke: rgba(0, 0, 0, 0.25);
+  stroke: var(--outline);
+  stroke-width: 1.5;
   cursor: grab;
 }
 .piano-roll .note.selected {
@@ -402,7 +412,7 @@ label.inline {
   stroke: var(--voice);
   stroke-width: 2;
   stroke-linejoin: round;
-  opacity: 0.55;
+  opacity: 0.85;
   pointer-events: none;
 }
 .piano-roll .ruler {
@@ -593,6 +603,14 @@ button.danger {
   html.printing-sheet,
   html.printing-sheet body {
     background: #fff;
+  }
+  /* The studio fills the window on screen; on paper the sheet runs over pages. */
+  html.printing-sheet main.studio-app,
+  html.printing-sheet .stage,
+  html.printing-sheet .panes,
+  html.printing-sheet .pane-body {
+    height: auto;
+    overflow: visible;
   }
 }
 
@@ -1551,5 +1569,349 @@ button.linklike {
   }
   .chord-studio {
     height: auto;
+  }
+}
+
+/* ==== Spark Catcher Studio: Dark Pop look and the studio layout ============
+ * Thick light outlines, chunky rounded shapes, pink for "on" and yellow for
+ * the part you are in. Layout: workspace bar, song parts, then one or two
+ * panes, each showing a workspace.
+ */
+
+h1,
+h2,
+.ws-label,
+.part-name,
+.pane-head strong {
+  font-family: 'Archivo Black', 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 400;
+}
+.brand-word {
+  color: var(--accent);
+}
+
+button,
+.button,
+.chip {
+  border: 2px solid var(--border);
+  border-radius: 8px;
+}
+button:hover:not(:disabled),
+.button:hover,
+.chip:hover {
+  border-color: var(--outline);
+}
+button.primary,
+.transport .play {
+  border: 2px solid var(--outline);
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 3px 3px 0 var(--outline);
+}
+button.primary:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--outline);
+}
+input,
+select,
+textarea {
+  border: 2px solid var(--border);
+  border-radius: 8px;
+}
+.panel,
+.studio,
+.pop-panel {
+  border: 2px solid var(--outline);
+  border-radius: 8px;
+}
+.pop-panel {
+  box-shadow: 4px 4px 0 var(--outline);
+}
+.segmented {
+  border: 2px solid var(--outline);
+  border-radius: 8px;
+}
+.segmented button {
+  border: none;
+}
+.segmented button.on,
+.tool.on,
+button.icon.on,
+.pop-panel button.on,
+.chip.on {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--outline);
+}
+.tool {
+  border: 2px solid transparent;
+}
+.readout {
+  border: 2px solid var(--outline);
+  color: var(--text);
+  font-weight: 700;
+}
+.export {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--outline);
+  font-weight: 700;
+  box-shadow: 3px 3px 0 var(--outline);
+}
+
+/* ---- The studio frame ---------------------------------------------------- */
+
+main.studio-app {
+  max-width: none;
+  margin: 0;
+  height: 100vh;
+  padding: 10px;
+  display: flex;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.ws-bar {
+  width: 80px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  background: var(--panel);
+  border: 2px solid var(--outline);
+  border-radius: 8px;
+  overflow-y: auto;
+}
+.ws-logo {
+  color: var(--accent);
+  font-size: 26px;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+.ws {
+  width: 64px;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  background: transparent;
+  border: 2px solid transparent;
+  color: var(--muted);
+}
+.ws:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--raised);
+}
+.ws.current {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--outline);
+  box-shadow: 3px 3px 0 var(--outline);
+}
+.ws.beside {
+  color: var(--pop);
+  border-color: var(--pop);
+  background: var(--raised);
+}
+.ws-icon {
+  font-family: 'Archivo Black', system-ui, sans-serif;
+  font-size: 18px;
+  line-height: 1.1;
+}
+.ws-label {
+  font-size: 10.5px;
+  letter-spacing: 0.01em;
+}
+
+.parts-col {
+  width: 210px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel);
+  border: 2px solid var(--outline);
+  border-radius: 8px;
+  overflow-y: auto;
+}
+.parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.part-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  text-align: left;
+  background: var(--raised);
+  border: 2px solid var(--outline);
+}
+.part-card.current {
+  background: var(--pop);
+  color: var(--pop-text);
+  box-shadow: 3px 3px 0 var(--outline);
+}
+.part-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+.part-name {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.part-bars,
+.dots-key {
+  font-size: 11px;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+.part-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+}
+.dot.on {
+  background: currentColor;
+}
+.dots-key {
+  margin-left: 4px;
+}
+.add-part {
+  border-style: dashed;
+  border-color: var(--outline);
+  background: transparent;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stage .app-bar {
+  position: static;
+  flex: none;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 2px solid var(--outline);
+  border-radius: 8px;
+}
+.song-chip .chip {
+  font-weight: 700;
+}
+.settings-panel {
+  width: min(560px, 90vw);
+  padding: 0;
+}
+.settings-panel .panel {
+  margin: 0;
+  border: none;
+}
+.notice {
+  margin: 0;
+  padding: 8px 12px;
+  border: 2px solid var(--pop);
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+}
+.pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+}
+.split .pane:first-child {
+  flex: 3;
+}
+.split .pane:last-child {
+  flex: 2;
+}
+.split .pane.keys {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.pane-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 8px;
+}
+.pane-head .spacer {
+  flex: 1;
+}
+.pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.pane-body > .panel:last-child {
+  margin-bottom: 0;
+}
+.pane-body > .studio {
+  height: 100%;
+  min-height: 480px;
+}
+
+@media (max-width: 900px) {
+  main.studio-app {
+    height: auto;
+    flex-direction: column;
+    overflow: visible;
+  }
+  .ws-bar {
+    width: auto;
+    flex-direction: row;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .parts-col {
+    width: auto;
+  }
+  .parts {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .part-card {
+    min-width: 160px;
+  }
+  .panes {
+    flex-direction: column;
+  }
+  .pane-body > .studio {
+    height: 75vh;
   }
 }
