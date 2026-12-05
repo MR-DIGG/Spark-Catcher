@@ -21,7 +21,10 @@ function answer<A extends unknown[], R>(channel: string, callback: (...args: A) 
 }
 
 let flushHandlers: (() => Promise<void>)[] = [];
-let flushListening = false;
+// Always answered, so the app never waits when no song is open.
+answer('flush', async () => {
+  await Promise.all(flushHandlers.map((h) => h()));
+});
 
 contextBridge.exposeInMainWorld('sparkDesktop', {
   listSongs: () => ipcRenderer.invoke('songs:list'),
@@ -39,15 +42,14 @@ contextBridge.exposeInMainWorld('sparkDesktop', {
   onOpenSong: (cb: (id: string, workspace: string | null) => void) => listen<[string, string | null]>('open-song', cb),
   onFlush: (cb: () => Promise<void>) => {
     flushHandlers.push(cb);
-    if (!flushListening) {
-      flushListening = true;
-      answer('flush', async () => {
-        await Promise.all(flushHandlers.map((h) => h()));
-      });
-    }
     return () => {
       flushHandlers = flushHandlers.filter((h) => h !== cb);
     };
   },
-  onDecodeAudio: (cb: (bytes: ArrayBuffer) => Promise<unknown>) => answer('decode-audio', cb),
+  onDecodeAudio: (cb: (bytes: ArrayBuffer) => Promise<unknown>) => {
+    const stop = answer('decode-audio', cb);
+    // The page sets this up as it starts: from now on it can answer the app.
+    ipcRenderer.send('page-ready');
+    return stop;
+  },
 });

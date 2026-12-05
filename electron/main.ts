@@ -71,6 +71,7 @@ function createWindow(show: boolean): BrowserWindow {
       backgroundThrottling: false,
     },
   });
+  w.webContents.on('did-start-loading', () => resetPageReady());
   w.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   if (process.env.SPARK_CATCHER_DEBUG) {
     // Shows what the hidden page does, for the automatic tests.
@@ -125,24 +126,36 @@ ipcMain.on('reply', (_e, id: string, reply: { ok: boolean; result?: unknown; err
   else p.reject(new Error(reply.error));
 });
 
+/**
+ * The page says when it is ready to answer (its bridge is set up). Until
+ * then, requests wait, so none is lost while the page is still starting.
+ */
+let pageReady: Promise<void>;
+let markPageReady: () => void = () => {};
+function resetPageReady(): void {
+  pageReady = new Promise((resolve) => (markPageReady = resolve));
+}
+resetPageReady();
+ipcMain.on('page-ready', () => markPageReady());
+
 /** Asks the page to do something and waits for its answer. */
 function askPage<T>(channel: string, args: unknown[], timeoutMs: number): Promise<T> {
   return new Promise((resolve, reject) => {
-    if (!win || win.isDestroyed() || win.webContents.isLoading()) {
-      // The page may still be starting: wait for it once.
-      if (win && !win.isDestroyed()) {
-        win.webContents.once('did-finish-load', () => askPage<T>(channel, args, timeoutMs).then(resolve, reject));
-        return;
-      }
-      return reject(new Error('the studio page is not open'));
-    }
     const id = randomUUID();
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error('the studio page did not answer'));
     }, timeoutMs);
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
-    win.webContents.send(channel, id, ...args);
+    void pageReady.then(() => {
+      if (!pending.has(id)) return;
+      if (!win || win.isDestroyed()) {
+        pending.delete(id);
+        clearTimeout(timer);
+        return reject(new Error('the studio page is not open'));
+      }
+      win.webContents.send(channel, id, ...args);
+    });
   });
 }
 
