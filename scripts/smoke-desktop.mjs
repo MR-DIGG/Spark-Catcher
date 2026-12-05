@@ -35,7 +35,7 @@ const fakeTruly = http
   })
   .listen(noticePort, '127.0.0.1');
 
-const env = { ...process.env, SPARK_CATCHER_HOME: home, SPARK_CATCHER_TRULY_SECRET: secret, SPARK_CATCHER_TRULY_PORT: String(port), SPARK_CATCHER_NOTICE_PORT: String(noticePort) };
+const env = { ...process.env, SPARK_CATCHER_HOME: home, SPARK_CATCHER_TRULY_SECRET: secret, SPARK_CATCHER_TRULY_PORT: String(port), SPARK_CATCHER_NOTICE_PORT: String(noticePort), SPARK_CATCHER_DEBUG: '1' };
 const command = exe ?? createRequire(import.meta.url)('electron');
 const noSandbox = process.platform === 'linux' ? ['--no-sandbox'] : [];
 const args = exe ? ['--truly-background', ...noSandbox] : ['.', '--truly-background', ...noSandbox];

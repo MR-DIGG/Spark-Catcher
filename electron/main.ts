@@ -72,6 +72,13 @@ function createWindow(show: boolean): BrowserWindow {
     },
   });
   w.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  if (process.env.SPARK_CATCHER_DEBUG) {
+    // Shows what the hidden page does, for the automatic tests.
+    w.webContents.on('console-message', (e) => console.log(`[page] ${e.message}`));
+    w.webContents.on('did-finish-load', () => console.log('[page] loaded'));
+    w.webContents.on('preload-error', (_e, file, error) => console.log(`[page] preload error in ${file}: ${error}`));
+    w.webContents.on('render-process-gone', (_e, d) => console.log(`[page] gone: ${d.reason}`));
+  }
   // Links to websites open in the normal browser, not inside the studio.
   w.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url);
@@ -175,7 +182,10 @@ async function start(): Promise<void> {
       tellPage('open-song', id, workspace);
       return true;
     },
-    decodeAudio: (bytes) => askPage('decode-audio', [bytes], 120_000),
+    decodeAudio: (bytes) => {
+      if (process.env.SPARK_CATCHER_DEBUG) console.log(`[app] reading a voice memo (${bytes.byteLength} bytes)`);
+      return askPage('decode-audio', [bytes], 120_000);
+    },
     notify: (name, message) => void sendNotice(secret, name, message, trulyPort),
     background: (job) => void job(),
   };
