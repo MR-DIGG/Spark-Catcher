@@ -4,10 +4,13 @@
  * Opened normally, it shows the studio window. Started by Truly with
  * --truly-background, it shows only its icon in the system tray and waits
  * for Truly's commands; clicking the icon opens the studio. Either way the
- * Truly connection runs while the app is open.
+ * Truly connection runs while the app is open, and the app has an icon in
+ * the system tray (Open, Quit). Minimizing or closing the window tucks the
+ * app into the tray (both can be switched off in the tray icon's menu).
  */
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron';
 import path from 'node:path';
+import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import type http from 'node:http';
 import { SongStore } from './store';
@@ -28,6 +31,31 @@ let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let server: http.Server | null = null;
 let quitting = false;
+/** Shown once: tells Ian the app is still running in the tray. */
+let toldAboutTray = false;
+
+/** Ian's tray choices, kept in the app's own settings folder. */
+interface TraySettings {
+  minimizeToTray: boolean;
+  closeToTray: boolean;
+}
+const traySettingsFile = () => path.join(app.getPath('userData'), 'tray-settings.json');
+let traySettings: TraySettings = { minimizeToTray: true, closeToTray: true };
+function loadTraySettings(): void {
+  try {
+    const saved = JSON.parse(fs.readFileSync(traySettingsFile(), 'utf8')) as Partial<TraySettings>;
+    traySettings = { ...traySettings, ...saved };
+  } catch {
+    // First run, or the file is unreadable: keep the defaults.
+  }
+}
+function saveTraySettings(): void {
+  try {
+    fs.writeFileSync(traySettingsFile(), JSON.stringify(traySettings, null, 2));
+  } catch (e) {
+    console.error(`Tray settings not saved: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
 /** True once Ian has the window open himself: Truly then leaves the app running. */
 let iansSession = !background;
 const store = new SongStore(dataRoot);
@@ -93,17 +121,39 @@ function createWindow(show: boolean): BrowserWindow {
   });
   w.on('close', (e) => {
     if (quitting) return;
-    if (background) {
-      // Truly started the app: closing the window puts it back in the tray, and Truly closes it later.
-      e.preventDefault();
-      w.hide();
-      iansSession = false;
+    e.preventDefault();
+    if (background || traySettings.closeToTray) {
+      // The window goes away but the app keeps running in the tray.
+      hideToTray(w);
     } else {
-      e.preventDefault();
       void quit();
     }
   });
+  // Electron's types don't list the event argument for 'minimize', but Windows sends one.
+  (w as unknown as { on(ev: 'minimize', fn: (e: Electron.Event) => void): void }).on('minimize', (e) => {
+    if (!traySettings.minimizeToTray || quitting) return;
+    e.preventDefault();
+    hideToTray(w);
+  });
   return w;
+}
+
+/** Hides the window; the tray icon brings it back. */
+function hideToTray(w: BrowserWindow): void {
+  w.hide();
+  if (background) iansSession = false;
+  if (!toldAboutTray && tray && !background && process.platform === 'win32') {
+    toldAboutTray = true;
+    try {
+      tray.displayBalloon({
+        title: 'Spark Catcher Studio is still running',
+        content: 'It is in the tray. Click the icon to open it, or right-click it and choose Quit.',
+        iconType: 'info',
+      });
+    } catch {
+      // Balloons are only a hint.
+    }
+  }
 }
 
 function showWindow(): void {
@@ -181,6 +231,7 @@ async function start(): Promise<void> {
     done(['media', 'midi', 'midiSysex', 'clipboard-sanitized-write'].includes(permission));
   });
 
+  loadTraySettings();
   registerIpc();
   win = createWindow(!background);
   makeTray();
@@ -229,19 +280,46 @@ function makeTrayIcon(): void {
   const image = nativeImage.createFromPath(asset('tray.png'));
   tray = new Tray(image.isEmpty() ? nativeImage.createEmpty() : image);
   tray.setToolTip('Spark Catcher Studio');
+  updateTrayMenu();
+  tray.on('click', () => showWindow());
+  tray.on('double-click', () => showWindow());
+}
+
+function updateTrayMenu(): void {
+  if (!tray) return;
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Open Spark Catcher Studio', click: () => showWindow() },
       { label: 'Open the songs folder', click: () => void shell.openPath(store.root) },
       { type: 'separator' },
-      { label: 'Quit', click: () => void quit() },
+      {
+        label: 'Minimize to tray',
+        type: 'checkbox',
+        checked: traySettings.minimizeToTray,
+        click: (item) => {
+          traySettings.minimizeToTray = item.checked;
+          saveTraySettings();
+        },
+      },
+      {
+        label: 'Closing the window keeps it in the tray',
+        type: 'checkbox',
+        checked: traySettings.closeToTray,
+        click: (item) => {
+          traySettings.closeToTray = item.checked;
+          saveTraySettings();
+        },
+      },
+      { type: 'separator' },
+      { label: 'Quit Spark Catcher Studio', click: () => void quit() },
     ]),
   );
-  tray.on('click', () => showWindow());
 }
 
 async function trulyAskedToQuit(_reason: string): Promise<void> {
-  // Truly only closes the app if Ian isn't using it.
+  // Truly only closes the app if Ian isn't using it. If Ian opened the app
+  // himself, it stays open (even when tucked away in the tray).
+  if (!background) return;
   if (iansSession && win && !win.isDestroyed() && win.isVisible()) return;
   await quit();
 }
